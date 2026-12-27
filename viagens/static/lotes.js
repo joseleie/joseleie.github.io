@@ -130,8 +130,8 @@ async function verPrevia(it) {
   if (!vivo) return;
   const {cl, sol, vel, dur} = guionDe(it), frases = v.subs === "con" ? v.texto.split("\n").map(x => x.trim()).filter(Boolean) : [], pesos = frases.map(x => Math.max(12, x.length)), peso = pesos.reduce((a, b) => a + b, 0);
   // guía animado: solo se usa una voz de Portugal, nunca una de Brasil
-  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), voz = voces.find(x => /^pt[-_]pt/i.test(x.lang)), leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
-  const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - 1), 1, 1.25); let dicho = 0, hablando = false, hablo = null, nivel = 1; const empieza = .6 + lim((dur - 1 - segundosLeer(v.guia_texto || "") / ritmo) / 3, 0, .6);      // como guia.py
+  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), ella = ELLAS.includes(v.guia_quien || guiaDe(it)), deAqui = voces.filter(x => /^pt[-_]pt/i.test(x.lang)), suya = deAqui.find(x => (ella ? VOZ_ELLA : VOZ_EL).test(x.name)), voz = suya || deAqui[0], leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
+  const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - hablaDesde(v) - .4), 1, 1.25); let dicho = 0, hablando = false, suena = false, hablo = null, nivel = 1; const empieza = hablaDesde(v);
   let muneco = null, boca = null;
   if (hayGuia) { const alto = Math.min({pequeno:440, grande:700}[v.guia_tam] || 560, v.subs === "sin" ? 700 : 440) / 19.2;
     boca = pon(el("i"), {position:"absolute", left:"37.5%", top:`${315 / 6.42}%`, width:"25%", height:`${70 / 6.42}%`, background:"url(guia/bocas.png) 0 0/100% 500%"});
@@ -153,11 +153,11 @@ async function verPrevia(it) {
     for (const e of w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
     caja.append(w); hojas.set(i, h); return h; };
   let t = 0, antes = 0, en = true, fin = false, atasco = 0;
-  const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = false; habla?.cancel(); };
+  const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = suena = false; habla?.cancel(); };
   function decir() {
     if (dicho >= leido.length || !voz || hablando) return;
-    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; hablando = true;
-    u.onend = () => { if (hablo === u) { hablando = false; dicho++; } }; u.onerror = () => { if (hablo === u) { hablando = false; dicho = leido.length; } }; habla.speak(u);
+    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; u.pitch = suya || ella ? 1 : .6; hablando = true; u.onstart = () => { if (hablo === u) suena = true; };
+    u.onend = () => { if (hablo === u) { hablando = suena = false; dicho++; } }; u.onerror = () => { if (hablo === u) { hablando = suena = false; dicho = leido.length; } }; habla.speak(u);
   }
   function parado() { for (const h of hojas.values()) h.m?.pause(); musica?.pause(); callo(); }
   function boton_() { boton.textContent = fin ? "Ver otra vez" : en ? "Pausa" : "Seguir"; }
@@ -192,7 +192,7 @@ async function verPrevia(it) {
     // guía y sonido
     if (en && !fin && va && leido.length && t >= empieza) decir();
     if (muneco) { muneco.style.visibility = t >= entra ? "visible" : "hidden"; muneco.style.transform = `translateY(${220 * Math.max(0, 1 - (t - entra) / .45) ** 3}%) rotate(${Math.sin(t * 2) * .6}deg)`;
-      const mueve = en && !fin && (v.guia === "voz" || (voz ? hablando : t >= empieza && t < empieza + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
+      const mueve = en && !fin && (v.guia === "voz" || (voz ? suena : t >= empieza && t < empieza + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
     // mientras habla el guía baja el resto, y vuelve cuando calla
     const meta = hablando || (dicho && dicho < leido.length) ? {ambiente:.5, voz:.15}[v.guia_sonido] || .3 : 1; nivel = meta < nivel ? Math.max(meta, nivel - dt / .3) : Math.min(meta, nivel + dt / .8);
     if (musica) { const suena = en && !fin && va; musica.volume = lim((v.sonido === "mezcla" ? .2 : .6) * nivel * lim(t) * lim((dur - t) / 1.5)); if (suena && musica.paused) musica.play().catch(() => {}); else if (!suena && !musica.paused) musica.pause(); }
@@ -354,6 +354,10 @@ function segundosVideo(it) {
 }
 /** Segundos que tarda en leerlo. Medido con las voces de verdad, en los textos de los 34 lugares. */
 function segundosLeer(t) { t = t.trim(); return t ? .0463 * t.length + .48 * t.split(/[.!?…]+(?:\s|$)/).filter(x => x.trim()).length : 0; }
+/** Cuándo empieza a hablar: con el guía ya en su sitio, al irse el título. Igual que guia.py. */
+const hablaDesde = v => (v.titulo?.trim() ? 3.7 : .2) + .45;
+// Para la vista previa, que usa las voces del móvil: ellas y ellos, y los nombres que suelen tener esas voces. Si no hay una de hombre, se baja el tono
+const ELLAS = ["tailandia", "espana", "grecia", "mexico", "viajero"], VOZ_EL = /joaquim|duarte|crist[ió]ano|h[ée]lio|\bmale|masculin|-(jmn|pmj)\b/i, VOZ_ELLA = /joana|raquel|fernanda|catarina|female|feminin|-(jfb|sfs)\b/i;
 /** Opcional en cada vídeo y apagado si no se elige. */
 function bloqueGuia(it) {
   const v = it.val, res = el("summary"), nota = el("p", {className:"arch", style:"white-space:normal;margin:8px 0 0"}); nota.setAttribute("role", "status");
@@ -372,7 +376,7 @@ function bloqueGuia(it) {
     if (!t) { if (!v.guia) { v.guia = que.lastChild.value = "leer"; ver(); } txt.focus(); dice.textContent = "No pude leer lo copiado. Mantén pulsado el cuadro de texto y elige «Pegar»."; return; }
     v.guia_texto = t.replace(/\*\*|^["“«]|["”»]$/g, "").slice(0, 1500); v.guia_mio = true; v.guia_pedido = false; pegar.hidden = true; if (!v.guia) v.guia = que.lastChild.value = "leer"; ver(); guardarPronto(); dice.textContent = "Texto puesto. Léelo antes de crear el vídeo: Claude puede equivocarse en algún dato."; }});
   const pedir = el("button", {type:"button", textContent:"Pedir el texto a Claude", style:"background:var(--hondo);width:100%;margin-top:10px", onclick() {
-    const de = [v.titulo, v.detalle].map(x => x.trim()).filter(Boolean).join(", "), dur = segundosVideo(it), pal = dur ? lim(Math.floor((dur - 1) * 2.4), 10, 55) : 45;
+    const de = [v.titulo, v.detalle].map(x => x.trim()).filter(Boolean).join(", "), dur = segundosVideo(it), pal = dur ? lim(Math.floor((dur - hablaDesde(v) - .4) * 2.4), 8, 55) : 45;
     if (!de) { dice.textContent = "Escribe antes el título, por ejemplo «Córdoba»."; return; }
     if (!navigator.onLine) { dice.textContent = "Para pedirlo a Claude hace falta conexión. En «Guiones» tienes textos que funcionan sin ella."; return; }
     const q = `Escreve o texto para a voz de um vídeo curto de viagem sobre: ${de}. Escreve como um guionista profissional de documentários de viagem, em português de Portugal. ${pal < 25 ? "Em 1 ou 2 frases curtas: abre com algo que prenda logo a atenção e conta o essencial da sua história." : "Em 3 frases: a primeira prende logo a atenção e diz o que é; a segunda conta a sua história com um dado concreto; a terceira fecha com uma curiosidade que fique na memória."} Tom natural e próximo, frases fáceis de ler em voz alta, sem lugares-comuns como «joia escondida». No máximo ${pal} palavras. Confirma os factos e deixa de fora o que não for seguro. Escreve os números por extenso. Responde só com o texto, sem título, aspas, emojis nem ligações.`;
@@ -381,23 +385,23 @@ function bloqueGuia(it) {
   const mas = el("div", {}, quienes, el("div", {style:"display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"},
     elige("guia_lado", "Lado", [["izquierda", "Izquierda"], ["derecha", "Derecha"]], "izquierda"), elige("guia_tam", "Tamaño", [["pequeno", "Pequeño"], ["normal", "Normal"], ["grande", "Grande"]], "normal")));
   function pintar() {
-    const dur = segundosVideo(it), hueco = dur - 1, t = v.guia_texto || "", lee = segundosLeer(t), n = x => Math.max(1, Math.round(x));
+    const dur = segundosVideo(it), hueco = dur - hablaDesde(v) - .4, t = v.guia_texto || "", lee = segundosLeer(t), n = x => Math.max(1, Math.round(x));
     let m = "";
-    if (dur && dur < 5.3) m = "El vídeo es demasiado corto para el guía: necesita más de 5 segundos.";
+    if (dur && dur < (v.guia === "leer" ? 6.5 : 5.3)) m = `El vídeo es demasiado corto para el guía: necesita más de ${v.guia === "leer" ? 6 : 5} segundos.`;
     else if (v.guia === "voz") m = v.sonido === "musica" ? "Este vídeo lleva solo música. En «Cambiar más», elige un sonido con la voz del vídeo." : "Moverá la boca cuando se oiga tu voz.";
-    else if (!t.trim()) m = "Escribe el texto. En 10 segundos caben unas 30 palabras.";
+    else if (!t.trim()) m = "Escribe el texto. En un vídeo de 15 segundos caben unas 25 palabras.";
     else if (!dur) m = `Tarda unos ${n(lee)} s en leerlo.`;
-    else if (lee <= hueco) m = `Cabe: tarda unos ${n(lee)} s y el vídeo dura ${n(dur)} s.`;
-    else if (lee <= hueco * 1.2) m = `Cabe hablando un poco más deprisa: el vídeo dura ${n(dur)} s.`;
-    else m = `No cabe en ${n(dur)} s: quita unas ${Math.ceil(t.trim().split(/\s+/).length * (1 - hueco * 1.2 / lee))} palabras. Si no, no leerá el final.`;
-    if (dur >= 5.3 || !dur) m += " Aparece cuando se va el título.";
+    else if (lee <= hueco) m = `Cabe: tarda unos ${n(lee)} s y tiene ${n(hueco)} s para hablar.`;
+    else if (lee <= hueco * 1.2) m = `Cabe hablando un poco más deprisa: tiene ${n(hueco)} s para hablar.`;
+    else m = `No cabe en los ${n(hueco)} s que tiene para hablar: quita unas ${Math.ceil(t.trim().split(/\s+/).length * (1 - hueco * 1.2 / lee))} palabras. Si no, no leerá el final.`;
+    if (dur >= 5.3 || !dur) m += v.guia === "leer" ? " Aparece y empieza a hablar cuando se va el título." : " Aparece cuando se va el título.";
     nota.textContent = m; auto.hidden = !v.guia_mio || !v.guia_ops?.length;
     res.textContent = "Voz y guía animado: " + ({leer:"lee el texto", voz:"sigue tu voz"}[v.guia] || "no");
   }
   function ver() {
     nota.hidden = mas.hidden = !v.guia; caja.hidden = v.guia !== "leer";
     const quien = v.guia_quien || guiaDe(it); for (const b of quienes.children) { const si = b.dataset.k === quien; b.setAttribute("aria-pressed", si); b.style.outline = si ? "3px solid var(--sol)" : ""; b.style.outlineOffset = "-3px"; }
-    if (v.guia_ops?.length && !v.guia_mio) { const h = (segundosVideo(it) || 25) - 1; v.guia_texto = v.guia_ops.find(t => segundosLeer(t) <= h * 1.1) || v.guia_ops.at(-1); }      // la versión más larga que quepa
+    if (v.guia_ops?.length && !v.guia_mio) { const h = (segundosVideo(it) || 25) - hablaDesde(v) - .4; v.guia_texto = v.guia_ops.find(t => segundosLeer(t) <= h * 1.1) || v.guia_ops.at(-1); }      // la versión más larga que quepa
     if (txt.value !== (v.guia_texto || "")) txt.value = v.guia_texto || "";
     pintar();
     const faltan = v.guia ? it.clips.filter(c => !c.foto && !c.largo && !c.midiendo) : [];
