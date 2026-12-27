@@ -130,7 +130,7 @@ async function verPrevia(it) {
   if (!vivo) return;
   const {cl, sol, vel, dur} = guionDe(it), frases = v.subs === "con" ? v.texto.split("\n").map(x => x.trim()).filter(Boolean) : [], pesos = frases.map(x => Math.max(12, x.length)), peso = pesos.reduce((a, b) => a + b, 0);
   // guía animado: solo se usa una voz de Portugal, nunca una de Brasil
-  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), voz = voces.find(x => /^pt[-_]pt/i.test(x.lang)), leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
+  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), deAqui = voces.filter(x => /^pt[-_]pt/i.test(x.lang)), voz = deAqui.find(x => !/joaquim|duarte|crist[ió]ano|h[ée]lio|\bmale|masculin|-(jmn|pmj)\b/i.test(x.name || "")) || deAqui[0], leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
   const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - hablaDesde(v) - .4), 1, 1.25); let dicho = 0, hablando = false, suena = false, hablo = null, nivel = 1; const empieza = hablaDesde(v);
   let muneco = null, boca = null;
   if (hayGuia) { const alto = Math.min({pequeno:440, grande:700}[v.guia_tam] || 560, v.subs === "sin" ? 700 : 440) / 19.2;
