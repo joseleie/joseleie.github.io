@@ -156,7 +156,7 @@ async function verPrevia(it) {
   const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = suena = false; habla?.cancel(); };
   function decir() {
     if (dicho >= leido.length || !voz || hablando) return;
-    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; u.pitch = suya || ella ? 1 : .6; hablando = true; u.onstart = () => { if (hablo === u) suena = true; };
+    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; u.pitch = suya || ella ? 1 : .85; hablando = true; u.onstart = () => { if (hablo === u) suena = true; };
     u.onend = () => { if (hablo === u) { hablando = suena = false; dicho++; } }; u.onerror = () => { if (hablo === u) { hablando = suena = false; dicho = leido.length; } }; habla.speak(u);
   }
   function parado() { for (const h of hojas.values()) h.m?.pause(); musica?.pause(); callo(); }
