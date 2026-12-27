@@ -130,7 +130,7 @@ async function verPrevia(it) {
   if (!vivo) return;
   const {cl, sol, vel, dur} = guionDe(it), frases = v.subs === "con" ? v.texto.split("\n").map(x => x.trim()).filter(Boolean) : [], pesos = frases.map(x => Math.max(12, x.length)), peso = pesos.reduce((a, b) => a + b, 0);
   // guía animado: solo se usa una voz de Portugal, nunca una de Brasil
-  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), ella = ELLAS.includes(v.guia_quien || guiaDe(it)), deAqui = voces.filter(x => /^pt[-_]pt/i.test(x.lang)), suya = deAqui.find(x => (ella ? VOZ_ELLA : VOZ_EL).test(x.name)), voz = suya || deAqui[0], leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
+  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), voz = voces.find(x => /^pt[-_]pt/i.test(x.lang)), leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
   const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - hablaDesde(v) - .4), 1, 1.25); let dicho = 0, hablando = false, suena = false, hablo = null, nivel = 1; const empieza = hablaDesde(v);
   let muneco = null, boca = null;
   if (hayGuia) { const alto = Math.min({pequeno:440, grande:700}[v.guia_tam] || 560, v.subs === "sin" ? 700 : 440) / 19.2;
@@ -156,7 +156,7 @@ async function verPrevia(it) {
   const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = suena = false; habla?.cancel(); };
   function decir() {
     if (dicho >= leido.length || !voz || hablando) return;
-    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; u.pitch = suya || ella ? 1 : .85; hablando = true; u.onstart = () => { if (hablo === u) suena = true; };
+    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; hablando = true; u.onstart = () => { if (hablo === u) suena = true; };
     u.onend = () => { if (hablo === u) { hablando = suena = false; dicho++; } }; u.onerror = () => { if (hablo === u) { hablando = suena = false; dicho = leido.length; } }; habla.speak(u);
   }
   function parado() { for (const h of hojas.values()) h.m?.pause(); musica?.pause(); callo(); }
@@ -356,8 +356,6 @@ function segundosVideo(it) {
 function segundosLeer(t) { t = t.trim(); return t ? .0463 * t.length + .48 * t.split(/[.!?…]+(?:\s|$)/).filter(x => x.trim()).length : 0; }
 /** Cuándo empieza a hablar: con el guía ya en su sitio, al irse el título. Igual que guia.py. */
 const hablaDesde = v => (v.titulo?.trim() ? 3.7 : .2) + .45;
-// Para la vista previa, que usa las voces del móvil: ellas y ellos, y los nombres que suelen tener esas voces. Si no hay una de hombre, se baja el tono
-const ELLAS = ["tailandia", "espana", "grecia", "mexico", "viajero"], VOZ_EL = /joaquim|duarte|crist[ió]ano|h[ée]lio|\bmale|masculin|-(jmn|pmj)\b/i, VOZ_ELLA = /joana|raquel|fernanda|catarina|female|feminin|-(jfb|sfs)\b/i;
 /** Opcional en cada vídeo y apagado si no se elige. */
 function bloqueGuia(it) {
   const v = it.val, res = el("summary"), nota = el("p", {className:"arch", style:"white-space:normal;margin:8px 0 0"}); nota.setAttribute("role", "status");
