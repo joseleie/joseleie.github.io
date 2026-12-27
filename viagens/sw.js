@@ -6,7 +6,7 @@ const ARCHIVOS = [PAGINA, ...['lotes.js', 'lotes-sugerencias.js', 'lotes-stats.j
 // muestras de los efectos, para elegirlos también sin conexión
 ARCHIVOS.push(...['cine', 'circulo', 'color', 'cortina', 'destello', 'enfoque', 'fundido', 'giro', 'interferencia', 'persianas', 'telon', 'temblor', 'zoom'].map(x => `${BASE}/static/efectos/entrada-${x}.webp`), ...['arriba', 'cerrar', 'circulo', 'corte', 'deslizar', 'diagonal', 'flash', 'fundido', 'glitch', 'latigazo', 'luz', 'movido', 'negro', 'persianas', 'pixeles', 'puertas', 'puntos', 'reloj', 'sacudida', 'suave', 'subir', 'tiras', 'variado', 'vuelta', 'zoom', 'zoomrapido'].map(x => `${BASE}/static/efectos/separador-${x}.webp`));
 // personajes del guía animado
-ARCHIVOS.push(...['vietnam', 'tailandia', 'espana', 'portugal', 'italia', 'grecia', 'montenegro', 'costarica', 'mexico', 'dominicana', 'viajero'].map(x => `${BASE}/static/guia/${x}.png`));
+ARCHIVOS.push(...['vietnam', 'tailandia', 'espana', 'portugal', 'italia', 'grecia', 'montenegro', 'costarica', 'mexico', 'dominicana', 'viajero'].flatMap(x => [`${BASE}/static/guia/${x}.png`, `${BASE}/static/guia/${x}-grande.webp`]), `${BASE}/static/guia/bocas.png`);
 const SUELTA = self.location.hostname.endsWith('.github.io');      // sin servidor propio: ver tools/pagina_publica.py
 const nuestra = r => r && (r.headers.get('X-App') === '1' || (SUELTA && r.ok && !r.redirected));
 let dormido = 0;            // hasta cuándo no merece la pena esperar a la red

@@ -61,6 +61,146 @@ function vista(it) {
   return el("div", {className:"pv"}, it.medio, s);
 }
 
+// ---------- «Ver cómo queda»: el vídeo entero antes de crearlo, con los tiempos de montaje.py, efectos.py, ffmpeg_render.py y guia.py ----------
+const lim = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), VARIADO = ["latigazo", "zoomrapido", "luz", "suave", "vuelta", "circulo", "arriba", "glitch", "sacudida", "flash"];
+/** Qué trozo de cada clip sale, cuándo empieza y a qué velocidad. Igual que ajustar.repartir. */
+function guionDe(it) {
+  const cl = it.clips.map(c => { const [a, b] = tramo(c) || [0, 0], l = c.largo || 0; return {c, a, d:c.foto ? Number(it.val.segundos) || 5 : Math.max(.2, (b ? (l ? Math.min(b, l) : b) : l || 5) - a)}; });
+  const sol = it.val.separador === "corte" || cl.length < 2 ? 0 : Math.min(.5, Math.min(...cl.map(x => x.d)) / 5), m = /(\w+) (\d+)/.exec(it.val.duracion || ""), n = cl.length - 1, suma = cl.reduce((t, x) => t + x.d, 0);
+  const vel = m && m[1] === "acelerar" && suma - sol * n > m[2] ? lim(suma / (Number(m[2]) + sol * n), 1, 2) : 1; let t = 0;
+  for (const x of cl) { x.d /= vel; x.ini = t; t += x.d - sol; }
+  return {cl, sol, vel, dur:Math.min(t + sol, m ? Number(m[2]) : 180)};
+}
+/** Paso de un clip (a) al siguiente (b): p va de 0 a 1. */
+function pasar(q, p, a, b, luz) {
+  const e = p * p * (3 - 2 * p), pc = x => x * 100 + "%", A = a.style, B = b.style, mueve = (eje, d, bl) => { A.transform = `translate${eje}(${pc(-d)})`; B.transform = `translate${eje}(${pc(1 - d)})`; if (bl) A.filter = B.filter = `blur(${bl}px)`; };
+  const rayas = (n, dir) => { const w = 100 / n; B.maskImage = `repeating-linear-gradient(${dir},#000 0 ${w * p}%,transparent ${w * p}% ${w}%)`; }, tapa = (c, k) => { luz.style.background = c; luz.style.opacity = k; B.opacity = p < .5 ? 0 : 1; };
+  switch (q) {
+    case "latigazo": return mueve("X", e, 14 * Math.sin(p * Math.PI)); case "arriba": return mueve("Y", e, 14 * Math.sin(p * Math.PI)); case "deslizar": return mueve("X", p); case "subir": return mueve("Y", p);
+    case "suave": B.maskImage = `linear-gradient(to left,#000 ${pc(p * 1.3 - .3)},transparent ${pc(p * 1.3)})`; return;
+    case "zoom": case "zoomrapido": A.transform = `scale(${1 + 2 * e})`; B.transform = `scale(${1 + .6 * (1 - e)})`; B.opacity = lim(p * 3 - 1); return;
+    case "vuelta": A.transform = `scale(1.6) rotate(${90 * e}deg)`; B.transform = `scale(${1 + .8 * (1 - e)}) rotate(${-90 * (1 - e)}deg)`; B.opacity = p < .5 ? 0 : 1; return;
+    case "glitch": case "sacudida": { const x = Math.sin(p * 60) * 4 * (1 - p), y = q === "glitch" ? 0 : Math.cos(p * 47) * 3 * (1 - p); A.transform = B.transform = `translate(${x}%,${y}%) scale(1.08)`; if (q === "glitch") A.filter = B.filter = `hue-rotate(${p < .5 ? 70 : -40}deg) contrast(1.4)`; B.opacity = p < .5 ? 0 : 1; return; }
+    case "luz": return tapa("linear-gradient(100deg,#ffb347,#fff3d0,#ff7a3c)", Math.sin(p * Math.PI)); case "flash": return tapa("#fff", Math.sin(p * Math.PI)); case "negro": return tapa("#000", Math.sin(p * Math.PI));
+    case "circulo": B.clipPath = `circle(${p * 72}% at 50% 50%)`; return; case "cerrar": B.maskImage = `radial-gradient(circle,transparent ${(1 - p) * 72}%,#000 ${(1 - p) * 72 + 1}%)`; return;
+    case "reloj": B.maskImage = `conic-gradient(#000 ${pc(p)},transparent 0)`; return; case "diagonal": B.maskImage = `linear-gradient(to bottom right,#000 ${pc(p)},transparent ${pc(p + .02)})`; return;
+    case "puertas": B.clipPath = `inset(0 ${(1 - p) * 50}%)`; return; case "persianas": return rayas(8, "to bottom"); case "tiras": return rayas(8, "to right");
+    case "puntos": B.maskImage = `radial-gradient(circle,#000 ${p * 75}%,transparent ${p * 75 + 1}%)`; B.maskSize = "12px 12px"; return;
+    case "pixeles": case "movido": A.filter = B.filter = `blur(${12 * Math.sin(p * Math.PI)}px)`; }
+  B.opacity = p;
+}
+/** Efecto al empezar: mueve la imagen y dibuja encima. */
+function entrar(q, t, caja, tapas, col) {
+  const k = Math.pow(Math.max(0, 1 - t / .8), 3), s = caja.style; let tr = "", f = "";
+  if (q === "zoom") tr = `scale(${1 + .6 * k})`; else if (q === "giro") tr = `rotate(${.45 * k}rad) scale(${1 + .81 * k})`;
+  else if (q === "enfoque") f = `blur(${14 * Math.max(0, 1 - t / .84) ** 1.6}px)`; else if (q === "color") f = `saturate(${lim((t - .3) / .7)})`;
+  else if (q === "temblor") { const z = .12 * Math.max(0, 1 - t / .7); tr = `scale(${1 + z}) translate(${Math.sin(t * 70) * z * 45}%,${Math.cos(t * 53) * z * 45}%)`; }
+  else if (q === "interferencia" && t < .75 && t % .25 < .14) f = "hue-rotate(60deg) contrast(1.5) brightness(1.15)";
+  s.transform = tr; s.filter = f;
+  const u = (a, b) => lim((t - a) / (b - a)) * 100, R = (x, y, w, h, c, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" opacity="${o}"/>`, x = u(.15, .8) * 6, [c1, c2] = col; let d = "";
+  if (t < 1.1) switch (q) {
+    case "fundido": d = R(0, 0, 1080, 1920, "#000", 1 - lim(t / .8)); break; case "destello": d = R(0, 0, 1080, 1920, "#fff", 1 - lim(t / .6)); break;
+    case "cortina": d = R(-20 - x, 0, 560, 1920, c1) + R(540 + x, 0, 560, 1920, c1) + R(526 - x, 0, 14, 1920, c2) + R(540 + x, 0, 14, 1920, c2); break;
+    case "telon": { const y = u(.15, .85) * 19.6; d = R(0, -y, 1080, 1940, c1) + R(0, 1900 - y, 1080, 24, c2); break; }
+    case "persianas": for (let i = 0; i < 8; i++) d += R((i % 2 ? 11 : -11) * u(.06 * i, .5 + .06 * i), i * 240, 1080, 241, i % 4 === 3 ? c2 : c1); break;
+    case "circulo": { const r = 90 + 1070 * lim((t * 30 - 3) / 22) ** 1.7; if (t < .87) d = `<path fill-rule="evenodd" fill="${c1}" d="M0 0H1080V1920H0ZM${540 - r} 960a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0"/>`; break; }
+    case "cine": { const y = u(.25, 1) * 7.8; d = R(0, -y, 1080, 760, "#000") + R(0, 1160 + y, 1080, 760, "#000"); } }
+  if (tapas._d !== d) tapas.innerHTML = tapas._d = d;
+}
+let previaAbierta = null;
+async function verPrevia(it) {
+  if (previaAbierta) return;
+  callar(); it.medio.pause?.();
+  const v = it.val, P = {position:"absolute", inset:"0", width:"100%", height:"100%"}, pon = (e, s) => { Object.assign(e.style, s); return e; }, svg = () => { const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 1080 1920"); return pon(s, {...P, pointerEvents:"none"}); };
+  const dlg = el("dialog", {ariaLabel:"Cómo queda el vídeo"}), caja = el("div"), luz = el("div"), tapas = svg(), capas = pon(it.svg.cloneNode(true), {...P, pointerEvents:"none"}), letras = el("p"), estado = el("p", {textContent:"Preparando…"}), linea = el("i"), nota = el("p");
+  const esc = el("div", {}, caja, tapas, letras, capas, estado), boton = el("button", {type:"button", className:"sol", textContent:"Pausa"}), cerrar = el("button", {type:"button", textContent:"Cerrar", style:"background:var(--hondo)", onclick:() => dlg.close()});
+  pon(dlg, {padding:"10px", width:"min(96vw, 460px)", maxHeight:"98dvh"}); pon(esc, {position:"relative", aspectRatio:"9/16", height:"min(calc(98dvh - 170px), calc((min(96vw, 460px) - 20px) * 16 / 9))", margin:"0 auto", overflow:"hidden", borderRadius:"10px", background:"#000", containerType:"size"});
+  pon(caja, {...P, overflow:"hidden", isolation:"isolate"}); pon(luz, {...P, opacity:0, zIndex:3}); caja.append(luz); pon(letras, {position:"absolute", left:"6%", right:"6%", bottom:"33cqh", margin:0, textAlign:"center", font:"700 4.4cqh/1.2 Arial,sans-serif", color:"#fff", textShadow:"0 0 4px #000,0 0 4px #000,0 0 4px #000"});
+  if (v.subs === "con") letras.style.bottom = "34cqh";
+  pon(estado, {...P, margin:0, display:"grid", placeItems:"center", textAlign:"center", padding:"20px", background:"#0009"}); estado.setAttribute("role", "status");
+  pon(linea, {display:"block", height:"5px", width:0, background:"var(--sol)", borderRadius:"3px"}); pon(nota, {fontSize:"13px", lineHeight:1.35, margin:"8px 2px", opacity:.9});
+  dlg.append(esc, el("div", {style:"background:var(--hondo);border-radius:3px;margin-top:8px"}, linea), nota, el("div", {className:"dos"}, cerrar, boton)); document.body.append(dlg);
+  let vivo = true, reloj = 0, voces = [];
+  const musica = v.sonido === "original" || !PISTA[v.musica] ? null : Object.assign(new Audio(`musica/${PISTA[v.musica]}.mp3`), {loop:true}), hojas = new Map(), habla = window.speechSynthesis;
+  previaAbierta = dlg;
+  dlg.onclose = () => { vivo = false; cancelAnimationFrame(reloj); habla?.cancel(); musica?.pause(); for (const h of hojas.values()) h.fuera(); hojas.clear(); dlg.remove(); previaAbierta = null; document.removeEventListener("visibilitychange", oculto); };
+  dlg.showModal();
+  for (const c of it.clips) if (!c.foto && !c.largo) c.largo = await duracion(c);
+  if (habla) { voces = habla.getVoices(); if (!voces.length) voces = await new Promise(ok => { const f = () => ok(habla.getVoices()); habla.addEventListener("voiceschanged", f, {once:true}); setTimeout(f, 1200); }); }
+  if (!vivo) return;
+  const {cl, sol, vel, dur} = guionDe(it), frases = v.subs === "con" ? v.texto.split("\n").map(x => x.trim()).filter(Boolean) : [], pesos = frases.map(x => Math.max(12, x.length)), peso = pesos.reduce((a, b) => a + b, 0);
+  // guía animado: solo se usa una voz de Portugal, nunca una de Brasil
+  const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), voz = voces.find(x => /^pt[-_]pt/i.test(x.lang)), leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
+  const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - 1), 1, 1.25); let dicho = 0, hablando = false, hablo = null, muda = .6;
+  let muneco = null, boca = null;
+  if (hayGuia) { const alto = Math.min({pequeno:440, grande:700}[v.guia_tam] || 560, v.subs === "sin" ? 700 : 440) / 19.2;
+    boca = pon(el("i"), {position:"absolute", left:"37.5%", top:`${315 / 6.42}%`, width:"25%", height:`${70 / 6.42}%`, background:"url(guia/bocas.png) 0 0/100% 500%"});
+    muneco = pon(el("div", {}, pon(el("img", {src:`guia/${v.guia_quien || guiaDe(it)}-grande.webp`, alt:""}), {width:"100%", height:"100%", display:"block"}), boca), {position:"absolute", height:alto + "%", aspectRatio:"400/642", top:1720 / 19.2 - alto + "%", [v.guia_lado === "derecha" ? "right" : "left"]:(v.guia_lado === "derecha" ? 150 : 40) / 10.8 + "%", visibility:"hidden"}); esc.insertBefore(muneco, estado); }
+  const avisos = ["Muestra rápida: el vídeo final sale con más calidad."];
+  if (leido.length) avisos.push(voz && habla ? "La voz es la de tu móvil; la del vídeo final es otra." : "Tu móvil no tiene voz de Portugal: aquí el guía no suena, pero en el vídeo final sí habla.");
+  if (v.guia && !hayGuia) avisos.push("El guía no sale: el vídeo es demasiado corto o solo lleva música.");
+  if (v.subs === "auto") avisos.push("Los subtítulos automáticos se hacen al crear el vídeo."); if (it.clips.some(c => c.fondo)) avisos.push("El cambio de fondo solo se ve en el vídeo final.");
+  nota.textContent = avisos.join(" ");
+  // capas del dibujo de la miniatura, cada una con su momento
+  const g = {}; for (const n of [...capas.children]) { const k = n.tagName === "path" ? "dib" : n.tagName; (g[k] ||= []).push(n); }
+  const dib = document.createElementNS(NS, "g"); capas.prepend(dib); dib.append(...(g.dib || [])); dib.style.transformOrigin = "540px 269px";
+  const rects = g.rect || [], textos = g.text || [];
+  const HOJA = i => {
+    if (hojas.has(i)) return hojas.get(i);
+    const x = cl[i], w = pon(el("div"), {...P, overflow:"hidden", visibility:"hidden", zIndex:1}), h = {w, x, m:null, mal:false, fuera() { if (h.m) { h.m.pause(); h.m.removeAttribute("src"); h.m.load(); } w.remove(); }}; w.style.maskRepeat = "repeat";
+    if (x.c.foto) w.append(pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"cover", filter:"blur(12px)", transform:"scale(1.1)"}), pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"contain"}));
+    else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { if (x.a) m.currentTime = x.a; }; m.onerror = () => { h.mal = true; }; w.append(m); }
+    for (const e of w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
+    caja.append(w); hojas.set(i, h); return h; };
+  let t = 0, antes = 0, en = true, fin = false, atasco = 0;
+  const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = false; habla?.cancel(); };
+  function decir() {
+    if (dicho >= leido.length || !voz || hablando) return;
+    const u = hablo = new SpeechSynthesisUtterance(leido[dicho].trim()); u.voice = voz; u.lang = "pt-PT"; u.rate = ritmo; hablando = true;
+    u.onend = () => { if (hablo === u) { hablando = false; dicho++; } }; u.onerror = () => { if (hablo === u) { hablando = false; dicho = leido.length; } }; habla.speak(u);
+  }
+  function parado() { for (const h of hojas.values()) h.m?.pause(); musica?.pause(); callo(); }
+  function boton_() { boton.textContent = fin ? "Ver otra vez" : en ? "Pausa" : "Seguir"; }
+  function pausa() { if (fin) { fin = false; t = 0; dicho = 0; en = true; for (const h of hojas.values()) h.fuera(); hojas.clear(); if (musica) musica.currentTime = 0; } else en = !en; if (!en) parado(); boton_(); }
+  boton.onclick = esc.onclick = pausa;
+  function oculto() { if (document.visibilityState === "hidden" && en && !fin) pausa(); }
+  document.addEventListener("visibilitychange", oculto);
+  function cuadro(ahora) {
+    if (!vivo) return; reloj = requestAnimationFrame(cuadro);
+    const dt = Math.min(.1, (ahora - (antes || ahora)) / 1000); antes = ahora;
+    let i = 0; while (i + 1 < cl.length && t >= cl[i + 1].ini) i++;
+    const h = HOJA(i), sig = i + 1 < cl.length ? HOJA(i + 1) : null, p = i && sol ? (t - cl[i].ini) / sol : 1, prev = p < 1 ? HOJA(i - 1) : null;
+    for (const [k, x] of hojas) if (x !== h && x !== sig && x !== prev) { x.fuera(); hojas.delete(k); }
+    const listo = x => !x?.m || x.mal || x.m.ended || (x.m.readyState >= 3 && !x.m.seeking), va = listo(h);
+    if (en && !fin) {
+      if (h.m && !h.mal && h.m.paused && !h.m.ended) h.m.play().catch(() => {});
+      if (sig?.m && !sig.m.paused) sig.m.pause();
+      if (va) { atasco = 0; const m = h.m; let n = t + dt; if (m && !h.mal && !m.ended && !m.paused) { const real = cl[i].ini + (m.currentTime - cl[i].a) / vel; if (Math.abs(real - n) > .25) n = Math.max(t, Math.min(n + .05, real)); } t = n; } else atasco += dt;
+      if (t >= dur) { t = dur; fin = true; parado(); boton_(); }
+    }
+    const espera = h.mal ? "Este vídeo no se puede ver aquí, pero se puede crear igual." : !fin && atasco > .4 ? "Preparando…" : fin ? "▶ Ver otra vez" : en ? "" : "▶ Seguir"; if (estado.textContent !== espera) estado.textContent = espera; estado.style.visibility = espera ? "visible" : "hidden";
+    // imagen
+    luz.style.opacity = 0; for (const x of hojas.values()) { const s = x.w.style; s.visibility = x === h || x === prev ? "visible" : "hidden"; s.zIndex = x === h ? 2 : 1; s.opacity = 1; s.transform = s.filter = s.clipPath = s.maskImage = s.maskSize = ""; }
+    if (prev) pasar(v.separador === "variado" ? VARIADO[(i - 1) % 10] : v.separador, lim(p), prev.w, h.w, luz);
+    entrar(v.entrada, t, caja, tapas, ESTILO[v.estilo]);
+    // título, dibujo y subtítulos
+    const cub = lim((3.8 - t) / .35), desde = (n, ini, x0) => { n.setAttribute("transform", `translate(${x0 * (1 - lim((t - ini) / .45))} 0)`); n.setAttribute("opacity", t < ini ? 0 : cub); };
+    [[.2, -1080], [.35, 1080], [.7, 1080]].forEach(([a, x], k) => rects[k] && desde(rects[k], a, x));
+    textos.forEach((n, k) => { const det = rects.length > 2 && k === textos.length - 1, a = det ? 1 : .45, z = det ? 1 : 1 + .4 * (1 - lim((t - a) / .55)); n.style.transformOrigin = "540px 1480px"; n.style.transform = `scale(${z})`; n.setAttribute("opacity", Math.min(cub, lim((t - a) / .3))); });
+    dib.style.transform = `scale(${lim(t / .2) + .15 * Math.sin(lim(t / .35) * Math.PI)})`; dib.setAttribute("opacity", lim((3 - t) / .2));
+    let s = 0, frase = ""; for (let k = 0; k < frases.length; k++) { s += pesos[k] / peso * dur; if (t < s) { frase = frases[k]; break; } } if (letras.textContent !== frase) letras.textContent = frase;
+    // guía y sonido
+    if (en && !fin && va && leido.length && t >= .6) decir();
+    if (muneco) { muneco.style.visibility = t >= entra ? "visible" : "hidden"; muneco.style.transform = `translateY(${220 * Math.max(0, 1 - (t - entra) / .45) ** 3}%) rotate(${Math.sin(t * 2) * .6}deg)`;
+      const mueve = en && !fin && (v.guia === "voz" || (voz ? hablando : t >= .6 && t < .6 + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
+    const baja = hablando ? .3 : 1, voc = v.guia === "leer" && hayGuia ? muda : 1;
+    if (musica) { const suena = en && !fin && va; musica.volume = lim((v.sonido === "mezcla" ? .2 : .6) * voc * baja * lim(t) * lim((dur - t) / 1.5)); if (suena && musica.paused) musica.play().catch(() => {}); else if (!suena && !musica.paused) musica.pause(); }
+    for (const x of [h, prev]) if (x?.m) x.m.volume = lim((x === prev ? 1 - p : lim(p)) * voc * baja);
+    linea.style.width = t / dur * 100 + "%";
+  }
+  reloj = requestAnimationFrame(cuadro);
+}
+
 // ---------- Hashtags ----------
 const resumenTags = l => "Hashtags: " + (l.length ? l.join(" ") : "ninguno");
 /** Bloque plegable con el editor. alCambiar es opcional. */
@@ -183,12 +323,12 @@ async function cambiarFondo(it, c) {
 }
 /** Lo que se ve en la tarjeta de un vídeo de un solo archivo. */
 // Textos propios de cada red: [clave, etiqueta, máximo, filas]. Las claves son las que lee publicar_lote.py (rama lote).
-const TEXTOS = [["yt_titulo", "Título en YouTube", 100, 0], ["txt_youtube", "Descripción de YouTube", 4500, 7], ["txt_tiktok", "Texto de TikTok", 2000, 4], ["txt_instagram", "Texto de Instagram", 2000, 7]];
+const TEXTOS = [["yt_titulo", "Título en YouTube", 100, 1], ["txt_youtube", "Descripción de YouTube", 4500, 7], ["txt_tiktok", "Texto de TikTok", 2000, 4], ["txt_instagram", "Texto de Instagram", 2000, 7]];
 /** Lo que saldrá en YouTube, TikTok e Instagram. Un campo vacío usa el título y el detalle. */
 function bloqueRedes(it) {
   const v = it.val, res = el("summary"), decir = () => { const k = TEXTOS.filter(([c]) => v[c]?.trim()).length; res.textContent = "Textos para cada red: " + (k === TEXTOS.length ? "listos" : k ? `${k} de ${TEXTOS.length}` : "título y detalle"); };
   if (v.redes) { for (const c of ["txt_youtube", "txt_tiktok", "txt_instagram"]) v[c] ||= v.redes; delete v.redes; }      // antes había un solo texto
-  const campos = TEXTOS.map(([c, t, max, filas]) => el("label", {style:"margin-top:10px"}, t, el(filas ? "textarea" : "input", {id:c + it.id, maxLength:max, ...(filas ? {rows:filas} : {type:"text"}), placeholder:filas ? "Vacío: el título y el detalle" : "Vacío: el título del vídeo", value:v[c] || "", oninput() { v[c] = this.value; decir(); }})));
+  const campos = TEXTOS.map(([c, t, max, filas]) => el("label", {style:"margin-top:10px"}, t, el(filas ? "textarea" : "input", {id:c + it.id, maxLength:max, ...(filas ? {rows:filas} : {type:"text"}), placeholder:filas > 1 ? "Vacío: el título y el detalle" : "Vacío: el título del vídeo", value:v[c] || "", oninput() { if (filas === 1 && /\n/.test(this.value)) this.value = this.value.replace(/\s*\n\s*/g, " "); v[c] = this.value; decir(); }})));
   decir();
   return el("details", {}, res, el("p", {className:"arch", style:"white-space:normal", textContent:"Los hashtags de arriba se añaden al final en las tres. En YouTube va también #Shorts."}), ...campos,
     el("button", {type:"button", textContent:"Poner la historia de un lugar", style:"background:var(--hondo);width:100%;margin-top:10px", onclick() { paraEste = it; ver("guia"); }}));
@@ -222,8 +362,22 @@ function bloqueGuia(it) {
   const caja = el("div", {}, el("label", {style:"margin-top:10px"}, "Qué dice (en portugués de Portugal)", txt), auto);
   const quienes = el("div", {role:"group", ariaLabel:"Elegir personaje", style:"display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;margin-top:10px"}, ...GUIAS.map(([k, n]) => { const b = el("button", {type:"button", style:"flex:none;width:88px;padding:6px 4px;background:var(--hondo);font-size:13px;font-weight:600;line-height:1.2", onclick() { v.guia_quien = k; ver(); }},
     el("img", {src:`guia/${k}.png`, alt:"", width:56, height:90, loading:"lazy", style:"display:block;margin:0 auto 4px"}), n); b.dataset.k = k; return b; }));
+  // Claude escribe el texto: se abre con el encargo ya puesto (y copiado, por si no se rellena solo) y aquí se pega la respuesta. No necesita clave ni servidor.
+  const dice = el("p", {className:"arch", style:"white-space:normal;margin:8px 0 0"}); dice.setAttribute("role", "status");
+  const pegar = el("button", {type:"button", className:"sol", hidden:!v.guia_pedido, textContent:"Pegar lo que escribió Claude", style:"width:100%;margin-top:8px", async onclick() {
+    let t = ""; try { t = (await navigator.clipboard.readText()).trim(); } catch (e) { }
+    if (t.startsWith("Escreve o texto para a voz")) { dice.textContent = "Eso es el encargo. Copia primero la respuesta de Claude y vuelve a pulsar."; return; }
+    if (!t) { if (!v.guia) { v.guia = que.lastChild.value = "leer"; ver(); } txt.focus(); dice.textContent = "No pude leer lo copiado. Mantén pulsado el cuadro de texto y elige «Pegar»."; return; }
+    v.guia_texto = t.replace(/\*\*|^["“«]|["”»]$/g, "").slice(0, 1500); v.guia_mio = true; v.guia_pedido = false; pegar.hidden = true; if (!v.guia) v.guia = que.lastChild.value = "leer"; ver(); guardarPronto(); dice.textContent = "Texto puesto. Léelo antes de crear el vídeo: Claude puede equivocarse en algún dato."; }});
+  const pedir = el("button", {type:"button", textContent:"Pedir el texto a Claude", style:"background:var(--hondo);width:100%;margin-top:10px", onclick() {
+    const de = [v.titulo, v.detalle].map(x => x.trim()).filter(Boolean).join(", "), dur = segundosVideo(it), pal = dur ? lim(Math.floor((dur - 1) * 2.4), 10, 55) : 45;
+    if (!de) { dice.textContent = "Escribe antes el título, por ejemplo «Córdoba»."; return; }
+    if (!navigator.onLine) { dice.textContent = "Para pedirlo a Claude hace falta conexión. En «Guiones» tienes textos que funcionan sin ella."; return; }
+    const q = `Escreve o texto para a voz de um vídeo curto de viagem sobre: ${de}. Escreve como um guionista profissional de documentários de viagem, em português de Portugal. ${pal < 25 ? "Em 1 ou 2 frases curtas: abre com algo que prenda logo a atenção e conta o essencial da sua história." : "Em 3 frases: a primeira prende logo a atenção e diz o que é; a segunda conta a sua história com um dado concreto; a terceira fecha com uma curiosidade que fique na memória."} Tom natural e próximo, frases fáceis de ler em voz alta, sem lugares-comuns como «joia escondida». No máximo ${pal} palavras. Confirma os factos e deixa de fora o que não for seguro. Escreve os números por extenso. Responde só com o texto, sem título, aspas, emojis nem ligações.`;
+    navigator.clipboard?.writeText(q).catch(() => {}); open("https://claude.ai/new?q=" + encodeURIComponent(q), "_blank", "noopener");
+    v.guia_pedido = true; pegar.hidden = false; guardarPronto(); dice.textContent = "En Claude, envía el encargo y copia la respuesta. Si sale vacío, pégalo: ya está copiado. Después vuelve aquí."; }});
   const mas = el("div", {}, quienes, el("div", {style:"display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"},
-    elige("guia_lado", "Lado", [["izquierda", "Izquierda"], ["derecha", "Derecha"]], "izquierda"), elige("guia_tam", "Tamaño", [["pequeno", "Pequeño"], ["normal", "Normal"], ["grande", "Grande"]], "normal")), caja, nota);
+    elige("guia_lado", "Lado", [["izquierda", "Izquierda"], ["derecha", "Derecha"]], "izquierda"), elige("guia_tam", "Tamaño", [["pequeno", "Pequeño"], ["normal", "Normal"], ["grande", "Grande"]], "normal")));
   function pintar() {
     const dur = segundosVideo(it), hueco = dur - 1, t = v.guia_texto || "", lee = segundosLeer(t), n = x => Math.max(1, Math.round(x));
     let m = "";
@@ -236,10 +390,10 @@ function bloqueGuia(it) {
     else m = `No cabe en ${n(dur)} s: quita unas ${Math.ceil(t.trim().split(/\s+/).length * (1 - hueco * 1.2 / lee))} palabras. Si no, no leerá el final.`;
     if (dur >= 5.3 || !dur) m += " Aparece cuando se va el título.";
     nota.textContent = m; auto.hidden = !v.guia_mio || !v.guia_ops?.length;
-    res.textContent = "Guía animado: " + ({leer:"lee el texto", voz:"sigue tu voz"}[v.guia] || "no");
+    res.textContent = "Voz y guía animado: " + ({leer:"lee el texto", voz:"sigue tu voz"}[v.guia] || "no");
   }
   function ver() {
-    mas.hidden = !v.guia; caja.hidden = v.guia !== "leer";
+    nota.hidden = mas.hidden = !v.guia; caja.hidden = v.guia !== "leer";
     const quien = v.guia_quien || guiaDe(it); for (const b of quienes.children) { const si = b.dataset.k === quien; b.setAttribute("aria-pressed", si); b.style.outline = si ? "3px solid var(--sol)" : ""; b.style.outlineOffset = "-3px"; }
     if (v.guia_ops?.length && !v.guia_mio) { const h = (segundosVideo(it) || 25) - 1; v.guia_texto = v.guia_ops.find(t => segundosLeer(t) <= h * 1.1) || v.guia_ops.at(-1); }      // la versión más larga que quepa
     if (txt.value !== (v.guia_texto || "")) txt.value = v.guia_texto || "";
@@ -250,7 +404,7 @@ function bloqueGuia(it) {
   it.verGuia = () => { if (v.guia) ver(); };
   const que = elige("guia", "Personaje sobre el vídeo", [["", "Sin guía"], ["leer", "Lee un texto en voz alta"], ["voz", "Mueve la boca con mi voz"]], "");
   ver();
-  return el("details", {open:!!v.guia}, res, que, mas);
+  return el("details", {open:!!v.guia || !!v.guia_pedido}, res, que, caja, nota, pedir, pegar, dice, mas);
 }
 function filaFondo(it, c) {
   const b = el("button", {type:"button", textContent:c.fondo ? "Cambiar otra vez" : "Cambiar el fondo", style:"background:var(--hondo);min-height:48px;" + (c.fondo ? "" : "width:100%"), onclick:() => cambiarFondo(it, c)});
@@ -303,8 +457,10 @@ function tarjeta(it, val, tocado) {
   const abrir = el("summary", {}, it.res), txt = el("textarea", {id:"subtxt" + it.id, rows:3, placeholder:"Una frase por línea", value:it.val.texto, oninput(){ it.val.texto = this.value; }});
   const ls = lista(it, "subs", "Subtítulos", FIJAS.subs, {clase:"ancho"}); it.texto = txt; txt.setAttribute("aria-label", "Texto de los subtítulos"); ls.append(txt);
   const a = el("article", {}, el("div", {className:"fila"}, vista(it),
-    el("div", {className:"campos"}, el("div", {style:"display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center"}, el("p", {className:"arch", textContent:varios ? it.clips.length + " archivos unidos" : c0.nombre}),
-      el("button", {type:"button", textContent:"✕ Quitar", ariaLabel:"Quitar el vídeo " + c0.nombre, style:"background:var(--hondo);min-height:44px;padding:4px 12px;font-size:14px", onclick:() => quitar(it)})), lista(it, "titulo", "Título", [], {libre:true, max:40}), it.aviso, lista(it, "detalle", "Detalle", [], {libre:true, max:34}))),
+    el("div", {className:"campos"}, el("p", {className:"arch", style:"white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3", textContent:varios ? it.clips.length + " archivos unidos" : c0.nombre}),
+      el("button", {type:"button", textContent:"▶ Ver cómo queda", style:"background:var(--hondo);min-height:56px;outline:2px solid var(--sol);outline-offset:-2px", onclick:() => verPrevia(it)}),
+      el("button", {type:"button", textContent:"✕ Quitar", ariaLabel:"Quitar el vídeo " + c0.nombre, style:"background:var(--hondo);min-height:44px;padding:4px 12px;font-size:14px", onclick:() => quitar(it)}))),
+    el("div", {className:"campos", style:"margin-top:14px"}, lista(it, "titulo", "Título", [], {libre:true, max:40}), it.aviso, lista(it, "detalle", "Detalle", [], {libre:true, max:34})),
     ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), efecto(it, "separador", "Paso de uno a otro"))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos")]),
     ...(varios ? [] : [filaFondo(it, c0)]), efecto(it, "entrada", "Efecto al empezar"), it.hash.caja, bloqueRedes(it), bloqueGuia(it), el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
       ...(foto ? [lista(it, "segundos", varios ? "Cada foto dura" : "Cuánto dura", FIJAS.segundos)] : []), ...(varios || c0.foto ? [] : [el("label", {}, "Qué parte", ...parte(c0))]),
@@ -401,7 +557,12 @@ for (const x of ["archivos", "archivosOtra"]) $(x).onchange = e => {
 let clienteFotos = null, fotosEnCurso = null;
 const enMB = x => (x / 1048576).toFixed(x < 1e7 ? 1 : 0);
 /** Sin conectar, en Android queda el explorador del móvil, que ya enseña Google Fotos. */
-function pintarFotos() { const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; $("otraCaja").hidden = !movil; $("fotos").hidden = movil || SIN_SERVIDOR; }
+// Google Fotos sin servidor: con un solo tipo de archivo, Android abre su selector de fotos, que incluye las copias y álbumes de Google Fotos en la nube.
+const deNube = (t, accept) => { const x = el("input", {type:"file", accept, multiple:true}); x.onchange = () => { const f = [...x.files]; x.value = ""; if (f.length) anadirArchivos(f); }; return el("label", {className:"boton otra", style:"padding:6px 8px;text-align:center"}, t, x); };
+const nube = el("div", {hidden:true}, el("div", {style:"display:grid;grid-template-columns:1fr 1fr;gap:10px"}, deNube("Vídeos de Google Fotos", "video/*"), deNube("Fotos de Google Fotos", "image/*")),
+  el("p", {className:"arch", style:"white-space:normal;margin-top:8px", textContent:"¿No salen las que tienes en la nube? En esa pantalla abre ⋮, entra en los ajustes de la nube y elige Google Fotos."}));
+$("otraCaja").before(nube); $("otraCaja").firstChild.textContent = "Buscar en otra app o en Archivos";
+function pintarFotos() { nube.hidden = !/Android/i.test(navigator.userAgent) || !!clienteFotos; const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; $("otraCaja").hidden = !movil; $("fotos").hidden = movil || SIN_SERVIDOR; }
 function decirFotos(t, enCurso) { $("fotosCaja").hidden = !t; $("fotosTxt").textContent = t || ""; $("fotosNo").textContent = enCurso ? "Cancelar" : "Cerrar"; $("fotos").disabled = !!enCurso; }
 $("fotosNo").onclick = () => { fotosEnCurso?.abort(); fotosEnCurso = null; decirFotos(""); };
 $("fotos").onclick = async () => {
@@ -1239,7 +1400,7 @@ $("nav").append(el("button", {type:"button", id:"verDinero", textContent:"Dinero
 $("nav").append(el("button", {type:"button", id:"verCrea", textContent:"Creadores"}));
 $("verPend").after(el("button", {type:"button", id:"verEstado", textContent:"Estado"}));
 $("modoUno").after(el("button", {type:"button", id:"verGuia", textContent:"Guiones"}));
-document.head.append(el("style", {textContent:".mini .fo{min-height:44px;width:100%;padding:0;margin-top:5px;font-size:14px;background:var(--sup)}.efecto{margin-top:12px}.muestra{display:flex;gap:12px;align-items:center;margin-top:8px}.muestra[hidden],.muestra [hidden]{display:none}.muestra img{border-radius:10px;background:var(--hondo)}.muestra button{background:var(--hondo);min-height:44px;font-size:14px}.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.filtros button{min-height:44px;padding:0 14px;border-radius:99px;font-size:15px;background:var(--hondo)}.filtros button[aria-pressed=true]{background:var(--sol);color:#0F3B3A}#nav{grid-template-columns:repeat(9,auto)}@media(max-width:820px){#nav{grid-template-columns:repeat(12,minmax(0,1fr))}#nav button:nth-child(n){grid-column:span 4;padding-left:2px;padding-right:2px;font-size:15px}}"}));
+document.head.append(el("style", {textContent:"textarea{field-sizing:content;font-size:16px;line-height:1.45;padding:12px;resize:none}article details>label,article .mas label{margin-top:12px}.mini .fo{min-height:44px;width:100%;padding:0;margin-top:5px;font-size:14px;background:var(--sup)}.efecto{margin-top:12px}.muestra{display:flex;gap:12px;align-items:center;margin-top:8px}.muestra[hidden],.muestra [hidden]{display:none}.muestra img{border-radius:10px;background:var(--hondo)}.muestra button{background:var(--hondo);min-height:44px;font-size:14px}.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.filtros button{min-height:44px;padding:0 14px;border-radius:99px;font-size:15px;background:var(--hondo)}.filtros button[aria-pressed=true]{background:var(--sol);color:#0F3B3A}#nav{grid-template-columns:repeat(9,auto)}@media(max-width:820px){#nav{grid-template-columns:repeat(12,minmax(0,1fr))}#nav button:nth-child(n){grid-column:span 4;padding-left:2px;padding-right:2px;font-size:15px}}"}));
 let cargaCrea;      // se carga al abrirla: así funciona aunque el móvil tenga guardada la página anterior
 function abrirCreadores() {
   cargaCrea ||= new Promise((ok, ko) => document.head.append(el("script", {src:"lotes-creadores.js", onload:ok, onerror:ko})));
