@@ -51,6 +51,16 @@ async function recibir(peticion) {
   } catch (e) { await caches.delete('compartido').catch(() => {}); error = 'espacio'; }
   return Response.redirect(PAGINA + (error ? '?compartir=' + error : ''), 303);
 }
+// La música la guarda la página (lotes.js, «modo avión»). El reproductor la pide a trozos, y así se los damos
+async function musica(e, ruta) {
+  const r = await (await caches.open('musica')).match(ruta);
+  if (!r) return fetch(e.request);
+  const m = /^bytes=(\d+)-(\d*)$/.exec(e.request.headers.get('Range') || '');
+  if (!m) return r;
+  const b = await r.blob(), a = +m[1], z = Math.min(m[2] ? +m[2] : b.size - 1, b.size - 1);
+  if (a > z) return new Response(null, {status: 416, headers: {'Content-Range': `bytes */${b.size}`}});
+  return new Response(b.slice(a, z + 1), {status: 206, headers: {'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': String(z - a + 1), 'Content-Range': `bytes ${a}-${z}/${b.size}`}});
+}
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url), ruta = u.pathname;
   if (u.origin !== self.location.origin) return;
@@ -58,4 +68,5 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (ruta === BASE + '/' && e.request.mode === 'navigate') e.respondWith(portada(e));
   else if (ARCHIVOS.includes(ruta)) e.respondWith(servir(e, ruta));
+  else if (ruta.startsWith(BASE + '/static/musica/') && ruta.endsWith('.mp3')) e.respondWith(musica(e, ruta));
 });

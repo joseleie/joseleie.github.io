@@ -1454,4 +1454,27 @@ async function insistir() {
 preguntar();
 ver(modo); restaurar().then(recogerCompartido).then(() => atenderCola());
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(() => {});
+// ---------- Modo avión: guarda también la música (17 MB, una vez) y dice cuándo está todo en el móvil ----------
+(async () => {
+  if (!window.caches || !("serviceWorker" in navigator)) return;
+  const aviso = el("p", {id:"avion", className:"arch", style:"white-space:normal;text-align:center;margin:18px 0 0"}), pistas = [...new Set(Object.values(PISTA))].map(x => `musica/${x}.mp3`), hacen = ["lotes.html", "lotes.js", "lotes-guiones.js", "guiones.json", "hashtags.js", "formas.json", "guia/bocas.png", ...GUIAS.map(g => `guia/${g[0]}-grande.webp`)];
+  aviso.setAttribute("role", "status"); $("v1").append(aviso);
+  let ocupado = false;
+  const mira = async () => {
+    if (ocupado) return; ocupado = true;
+    try {
+      await navigator.serviceWorker.ready;
+      const m = await caches.open("musica"), app = await caches.open("app"), falta = async (c, l) => { const r = await Promise.all(l.map(x => c.match(new URL(x, location.href).pathname))); return l.filter((_, i) => !r[i]); };
+      let van = await falta(m, pistas);
+      if (navigator.onLine) for (const x of van) {
+        aviso.textContent = `Guardando la app para usarla sin internet: música ${pistas.length - (await falta(m, pistas)).length} de ${pistas.length}. No cierres.`;
+        const r = await fetch(x, {cache:"no-cache"}); if (r.status === 200) await m.put(new URL(x, location.href).pathname, r);
+      }
+      van = await falta(m, pistas); const nucleo = await falta(app, hacen);
+      aviso.textContent = nucleo.length ? "Aún falta guardar parte de la app para usarla sin internet. Déjala abierta con conexión." : van.length ? "Lista para el modo avión, pero falta guardar parte de la música." : "Lista para el modo avión ✓";
+      if (nucleo.length && navigator.onLine) setTimeout(mira, 5000);
+    } catch { aviso.textContent = "No se pudo guardar todo para el modo avión. Abre la app con conexión otra vez."; } finally { ocupado = false; }
+  };
+  addEventListener("online", mira); mira();
+})();
 }
