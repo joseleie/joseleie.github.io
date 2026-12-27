@@ -331,7 +331,7 @@ function bloqueRedes(it) {
   const campos = TEXTOS.map(([c, t, max, filas]) => el("label", {style:"margin-top:10px"}, t, el(filas ? "textarea" : "input", {id:c + it.id, maxLength:max, ...(filas ? {rows:filas} : {type:"text"}), placeholder:filas > 1 ? "Vacío: el título y el detalle" : "Vacío: el título del vídeo", value:v[c] || "", oninput() { if (filas === 1 && /\n/.test(this.value)) this.value = this.value.replace(/\s*\n\s*/g, " "); v[c] = this.value; decir(); }})));
   decir();
   return el("details", {}, res, el("p", {className:"arch", style:"white-space:normal", textContent:"Los hashtags de arriba se añaden al final en las tres. En YouTube va también #Shorts."}), ...campos,
-    el("button", {type:"button", textContent:"Poner la historia de un lugar", style:"background:var(--hondo);width:100%;margin-top:10px", onclick() { paraEste = it; ver("guia"); }}));
+    el("button", {type:"button", textContent:"Poner un guion: lugar, comida o idea", style:"background:var(--hondo);width:100%;margin-top:10px", onclick() { paraEste = it; ver("guia"); }}));
 }
 // ---------- Guía animado (lo pone guia.py, rama lote) ----------
 // Personajes: [clave, nombre, palabras que lo eligen solo]. Los dibujos están en static/guia y las claves son las de guia.py
@@ -358,7 +358,7 @@ function bloqueGuia(it) {
   const v = it.val, res = el("summary"), nota = el("p", {className:"arch", style:"white-space:normal;margin:8px 0 0"}); nota.setAttribute("role", "status");
   const elige = (campo, rot, ops, def) => { const s = el("select", {id:campo + it.id}); opciones(s, ops); s.value = v[campo] || def; s.onchange = () => { v[campo] = s.value; ver(); }; return el("label", {}, rot, s); };
   const txt = it.guiaTexto = el("textarea", {id:"guia_texto" + it.id, rows:5, maxLength:1500, placeholder:"Escribe lo que quieres que diga", oninput() { v.guia_texto = this.value; v.guia_mio = true; pintar(); }});
-  const auto = el("button", {type:"button", textContent:"Volver al texto del lugar", style:"background:var(--hondo);width:100%;margin-top:8px", onclick() { v.guia_mio = false; ver(); }});
+  const auto = el("button", {type:"button", textContent:"Volver al texto del guion", style:"background:var(--hondo);width:100%;margin-top:8px", onclick() { v.guia_mio = false; ver(); }});
   const caja = el("div", {}, el("label", {style:"margin-top:10px"}, "Qué dice (en portugués de Portugal)", txt), auto);
   const quienes = el("div", {role:"group", ariaLabel:"Elegir personaje", style:"display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;margin-top:10px"}, ...GUIAS.map(([k, n]) => { const b = el("button", {type:"button", style:"flex:none;width:88px;padding:6px 4px;background:var(--hondo);font-size:13px;font-weight:600;line-height:1.2", onclick() { v.guia_quien = k; ver(); }},
     el("img", {src:`guia/${k}.png`, alt:"", width:56, height:90, loading:"lazy", style:"display:block;margin:0 auto 4px"}), n); b.dataset.k = k; return b; }));

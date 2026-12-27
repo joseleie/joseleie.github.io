@@ -1,10 +1,12 @@
-// Pestaña «Guiones»: la historia de cada lugar para contarla a cámara. Con el GPS pone primero lo que hay cerca.
+// Pestaña «Guiones»: la historia de cada lugar, comidas e ideas virales para contar a cámara. Con el GPS pone primero lo que hay cerca.
+// Cada guion lleva tipo: nada (lugar), «comida» o «viral». Las comidas y las ideas no tienen coordenadas: valen para su zona o para todo el país.
 // Los textos están en guiones.json. Todo queda guardado en el móvil (sw.js): funciona sin conexión.
 window.Guiones = (() => {
   const nuevo = (t, p = {}, ...h) => { const e = Object.assign(document.createElement(t), p); e.append(...h); return e; };
   const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacén: vale para esta visita */ } };
-  let datos, caja, usar, idioma, zona = "", yo = null, buscando = false, aviso = "", hechos = new Set(leer("lotes_grabados", [])), destino = null;
+  const TIPOS = [["lugar", "Lugares"], ["comida", "Comidas"], ["viral", "Ideas virales"]], tipoDe = g => g.tipo || "lugar";
+  let datos, caja, usar, idioma, tipo = "lugar", zona = "", yo = null, buscando = false, aviso = "", hechos = new Set(leer("lotes_grabados", [])), destino = null;
   const cargar = () => datos ? Promise.resolve(datos) : fetch("guiones.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(d => (datos = d));
   const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
   const lejos = d => d < 1 ? "a menos de 1 km" : `a unos ${Math.round(d).toLocaleString("es")} km`;
@@ -15,7 +17,7 @@ window.Guiones = (() => {
     buscando = true; aviso = "Buscando dónde estás. Sin internet puede tardar un minuto, mejor al aire libre."; pintar();
     navigator.geolocation.getCurrentPosition(p => {
       buscando = false; yo = {lat:p.coords.latitude, lon:p.coords.longitude}; zona = "";
-      const d = Math.min(...datos.map(x => km(yo, x)));
+      const d = Math.min(...datos.filter(x => x.lat).map(x => km(yo, x)));
       aviso = d > 60 ? `Lo más cercano está ${lejos(d)}. Están ordenados por distancia.` : "Ordenados por distancia. La posición de cada lugar es aproximada."; pintar();
     }, e => {
       buscando = false; aviso = e.code === 1 ? "La app no tiene permiso para ver tu ubicación. Dáselo en los ajustes del navegador o elige la zona." : "No se ha podido encontrar tu ubicación. Prueba al aire libre o elige la zona."; pintar();
@@ -44,28 +46,32 @@ window.Guiones = (() => {
     return nuevo("details", {}, nuevo("summary", {textContent:"Textos para cada red"}), uno("Título en YouTube", g.yt[idioma]), uno("YouTube", `${t.youtube}\n\n${tags} #Shorts`), uno("TikTok", `${t.tiktok}\n\n${tags}`), uno("Instagram", `${t.instagram}\n\n${tags}`));
   }
   function ficha(g) {
-    const visto = hechos.has(g.id), d = yo && km(yo, g), i = idioma;
+    const visto = hechos.has(g.id), d = yo && g.lat ? km(yo, g) : null, i = idioma, que = {comida:"Hacer un vídeo de esta comida", viral:"Hacer un vídeo con esta idea"}[g.tipo] || "Hacer un vídeo de este lugar";
     const marca = nuevo("button", {type:"button", textContent:visto ? "✓ Grabado" : "Marcar grabado", style:"background:var(--hondo);font-size:15px", onclick() { visto ? hechos.delete(g.id) : hechos.add(g.id); guardar("lotes_grabados", [...hechos]); pintar(); }});
     marca.setAttribute("aria-pressed", visto);
     const dato = (t, x) => nuevo("p", {style:"font-size:15px"}, nuevo("b", {textContent:t + " "}), x), enlace = (t, u) => nuevo("a", {textContent:t, href:u, target:"_blank", rel:"noopener", style:"display:inline-block;padding:10px 14px 10px 0"});
     const a = nuevo("article", {style:"margin-bottom:14px"}, nuevo("h3", {textContent:g.nombre, style:"margin:0;font-size:19px;line-height:1.25"}),
       nuevo("p", {className:"arch", style:"white-space:normal;margin:2px 0 10px", textContent:[g.zona, d != null && lejos(d), `unos ${segundos(g.guion[i])} s`, visto && "grabado"].filter(Boolean).join(", ")}),
       nuevo("p", {lang:i ? "es" : "pt", textContent:g.guion[i], style:"font-size:17px"}),
+      ...(g.tipo ? [nuevo("p", {style:"font-size:15px;background:var(--hondo);border-radius:10px;padding:10px 12px"}, nuevo("b", {textContent:"Cómo grabarlo: "}), g.consejo)] : []),
       nuevo("div", {style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"}, nuevo("button", {type:"button", textContent:"Leer en grande", style:"background:var(--hondo);font-size:15px", onclick:() => leerGrande(g)}), marca),
-      nuevo("button", {type:"button", className:"sol", style:"width:100%;margin-top:8px", textContent:destino ? "Usar en este vídeo" : "Hacer un vídeo de este lugar", onclick:() => { const t = destino; destino = null; usar(g, t); }}),
-      listos(g), nuevo("details", {}, nuevo("summary", {textContent:"Curiosidades y consejos"}), dato("Cómo suena:", `${g.vi}, «${g.suena}»`), dato("Qué es:", g.descripcion), dato("Curiosidad:", g.curiosidad), dato("¿Hecho o leyenda?", g.rigor), dato("Para grabar:", g.consejo),
-        nuevo("p", {}, enlace("Ver en el mapa", g.mapa), enlace("Fuente", g.fuente))));
+      nuevo("button", {type:"button", className:"sol", style:"width:100%;margin-top:8px", textContent:destino ? "Usar en este vídeo" : que, onclick:() => { const t = destino; destino = null; usar(g, t); }}),
+      listos(g), nuevo("details", {}, nuevo("summary", {textContent:"Curiosidades y consejos"}), dato("Cómo suena:", `${g.vi}, «${g.suena}»`), dato("Qué es:", g.descripcion), dato("Curiosidad:", g.curiosidad), dato(g.tipo ? "¿Es verdad?" : "¿Hecho o leyenda?", g.rigor), ...(g.tipo ? [] : [dato("Para grabar:", g.consejo)]),
+        nuevo("p", {}, ...(g.mapa ? [enlace(g.tipo === "comida" ? "Buscar dónde comerlo" : "Ver en el mapa", g.mapa)] : []), ...(g.fuente ? [enlace("Fuente", g.fuente)] : []))));
     a.dataset.lugar = g.id; return a;
   }
   function pintar() {
     if (!caja || !datos) return;
-    const zonas = [...new Set(datos.map(g => g.zona))], chip = (t, z) => { const b = nuevo("button", {type:"button", textContent:t, onclick:() => { zona = z; pintar(); }}); b.setAttribute("aria-pressed", zona === z); return b; };
-    let l = datos.filter(g => !zona || g.zona === zona); if (yo) l = [...l].sort((a, b) => km(yo, a) - km(yo, b));
-    caja.replaceChildren(...(destino ? [nuevo("p", {className:"nota", textContent:"Elige el lugar de tu vídeo. Se cambiarán el título, los textos, los hashtags, los efectos y el sonido."})] : []),
+    const deTipo = datos.filter(g => tipoDe(g) === tipo), zonas = [...new Set(deTipo.map(g => g.zona))], chip = (t, on, f) => { const b = nuevo("button", {type:"button", textContent:t, onclick:() => { f(); pintar(); }}); b.setAttribute("aria-pressed", on); return b; };
+    if (zona && !zonas.includes(zona)) zona = "";
+    let l = deTipo.filter(g => !zona || g.zona === zona);
+    if (yo) { const cerca = z => Math.min(9e4, ...datos.filter(x => x.lat && x.zona === z).map(x => km(yo, x))), d = g => g.lat ? km(yo, g) : cerca(g.zona); l = [...l].sort((a, b) => d(a) - d(b)); }      // sin coordenadas: por su zona; lo de todo el país, al final
+    caja.replaceChildren(...(destino ? [nuevo("p", {className:"nota", textContent:"Elige un lugar, una comida o una idea para tu vídeo. Se cambiarán el título, los textos, los hashtags, los efectos y el sonido."})] : []),
       nuevo("button", {type:"button", className:"sol", id:"cerca", style:"width:100%;min-height:56px", disabled:buscando, textContent:buscando ? "Buscando…" : "¿Qué tengo cerca?", onclick:ubicar}),
       nuevo("p", {className:"est", role:"status", textContent:aviso, style:"margin-bottom:12px"}),
-      nuevo("div", {className:"filtros", role:"group", ariaLabel:"Elegir zona"}, chip("Todos", ""), ...zonas.map(z => chip(z, z))),
-      nuevo("p", {className:"arch", style:"white-space:normal;margin-bottom:12px", textContent:`${datos.filter(g => hechos.has(g.id)).length} de ${datos.length} grabados`}), ...l.map(ficha));
+      nuevo("div", {className:"filtros", role:"group", ariaLabel:"Elegir qué contar"}, ...TIPOS.map(([k, t]) => chip(`${t} (${datos.filter(g => tipoDe(g) === k).length})`, tipo === k, () => { tipo = k; }))),
+      ...(zonas.length > 1 ? [nuevo("div", {className:"filtros", role:"group", ariaLabel:"Elegir zona"}, chip("Todas las zonas", !zona, () => { zona = ""; }), ...zonas.map(z => chip(z, zona === z, () => { zona = z; })))] : []),
+      nuevo("p", {className:"arch", style:"white-space:normal;margin-bottom:12px", textContent:`${deTipo.filter(g => hechos.has(g.id)).length} de ${deTipo.length} grabados`}), ...l.map(ficha));
   }
   return {
     /** alUsar(lugar, vídeo o null). «para» es el vídeo que ya está empezado, si se viene de su tarjeta. */
