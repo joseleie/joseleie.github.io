@@ -1,0 +1,156 @@
+[
+ {
+  "id": "playa-relax",
+  "titulo": "Playa relax",
+  "duracion": 53,
+  "desc": "Suave y luminosa, para playas y atardeceres"
+ },
+ {
+  "id": "aventura",
+  "titulo": "Aventura",
+  "duracion": 69,
+  "desc": "Alegre y con ritmo, para rutas y descubrimientos"
+ },
+ {
+  "id": "atardecer-lofi",
+  "titulo": "Atardecer lo-fi",
+  "duracion": 72,
+  "desc": "Cálida y tranquila, para paseos y cafés"
+ },
+ {
+  "id": "mercado-vivo",
+  "titulo": "Mercado vivo",
+  "duracion": 63,
+  "desc": "Percusión y marimba, para mercados y calles animadas"
+ },
+ {
+  "id": "selva",
+  "titulo": "Selva",
+  "duracion": 96,
+  "desc": "Ambiental y envolvente, para naturaleza y cascadas"
+ },
+ {
+  "id": "viaje-epico",
+  "titulo": "Viaje épico",
+  "duracion": 80,
+  "desc": "Amplia y emocionante, para paisajes y planos abiertos"
+ },
+ {
+  "id": "noche-ciudad",
+  "titulo": "Noche de ciudad",
+  "duracion": 77,
+  "desc": "Urbana y suave, para luces y vida nocturna"
+ },
+ {
+  "id": "cr-marimba-tica",
+  "titulo": "Marimba tica",
+  "duracion": 51,
+  "desc": "Costa Rica: marimba y guitarra, alegre",
+  "pais": "Costa Rica",
+  "animada": true
+ },
+ {
+  "id": "cr-calipso-caribe",
+  "titulo": "Calipso del Caribe",
+  "duracion": 53,
+  "desc": "Costa Rica: banjo y tambores, playera",
+  "pais": "Costa Rica",
+  "animada": false
+ },
+ {
+  "id": "vn-citara-de-hanoi",
+  "titulo": "Cítara de Hanoi",
+  "duracion": 56,
+  "desc": "Vietnam: cuerdas y flauta, tranquila",
+  "pais": "Vietnam",
+  "animada": false
+ },
+ {
+  "id": "vn-bambu-y-arrozales",
+  "titulo": "Bambú y arrozales",
+  "duracion": 52,
+  "desc": "Vietnam: xilófono de bambú, animada",
+  "pais": "Vietnam",
+  "animada": true
+ },
+ {
+  "id": "th-templo-de-bangkok",
+  "titulo": "Templo de Bangkok",
+  "duracion": 56,
+  "desc": "Tailandia: gongs y láminas, tranquila",
+  "pais": "Tailandia",
+  "animada": false
+ },
+ {
+  "id": "th-fiesta-de-isan",
+  "titulo": "Fiesta de Isan",
+  "duracion": 53,
+  "desc": "Tailandia: laúd y tambores, animada",
+  "pais": "Tailandia",
+  "animada": true
+ },
+ {
+  "id": "mx-mariachi-en-la-plaza",
+  "titulo": "Mariachi en la plaza",
+  "duracion": 58,
+  "desc": "México: trompetas y violines, animada",
+  "pais": "México",
+  "animada": true
+ },
+ {
+  "id": "mx-son-jarocho",
+  "titulo": "Son jarocho",
+  "duracion": 58,
+  "desc": "México: arpa y jarana, con ritmo suave",
+  "pais": "México",
+  "animada": false
+ },
+ {
+  "id": "do-merengue-del-barrio",
+  "titulo": "Merengue del barrio",
+  "duracion": 51,
+  "desc": "Rep. Dominicana: acordeón y güira, muy animada",
+  "pais": "Rep. Dominicana",
+  "animada": true
+ },
+ {
+  "id": "do-bachata-de-noche",
+  "titulo": "Bachata de noche",
+  "duracion": 53,
+  "desc": "Rep. Dominicana: guitarra y bongós, romántica",
+  "pais": "Rep. Dominicana",
+  "animada": false
+ },
+ {
+  "id": "es-rumba-flamenca",
+  "titulo": "Rumba flamenca",
+  "duracion": 52,
+  "desc": "España: guitarra y palmas, con ritmo",
+  "pais": "España",
+  "animada": false
+ },
+ {
+  "id": "es-pasodoble-al-sol",
+  "titulo": "Pasodoble al sol",
+  "duracion": 49,
+  "desc": "España: trompetas y castañuelas, festiva",
+  "pais": "España",
+  "animada": true
+ },
+ {
+  "id": "pt-fado-de-lisboa",
+  "titulo": "Fado de Lisboa",
+  "duracion": 51,
+  "desc": "Portugal: guitarra portuguesa, melancólica",
+  "pais": "Portugal",
+  "animada": false
+ },
+ {
+  "id": "pt-vira-do-minho",
+  "titulo": "Vira do Minho",
+  "duracion": 50,
+  "desc": "Portugal: acordeón y bombo, muy alegre",
+  "pais": "Portugal",
+  "animada": true
+ }
+]
