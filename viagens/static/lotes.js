@@ -131,7 +131,7 @@ async function verPrevia(it) {
   const {cl, sol, vel, dur} = guionDe(it), frases = v.subs === "con" ? v.texto.split("\n").map(x => x.trim()).filter(Boolean) : [], pesos = frases.map(x => Math.max(12, x.length)), peso = pesos.reduce((a, b) => a + b, 0);
   // guía animado: solo se usa una voz de Portugal, nunca una de Brasil
   const conTitulo = !!v.titulo.trim(), entra = conTitulo ? 3.7 : .2, hayGuia = v.guia && dur >= entra + 1.5 && !(v.guia === "voz" && v.sonido === "musica"), voz = voces.find(x => /^pt[-_]pt/i.test(x.lang)), leido = hayGuia && v.guia === "leer" ? (v.guia_texto || "").match(/[^.!?…]+[.!?…]*\s*/g) || [] : [];
-  const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - 1), 1, 1.25); let dicho = 0, hablando = false, hablo = null, muda = .6;
+  const ritmo = lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - 1), 1, 1.25); let dicho = 0, hablando = false, hablo = null, nivel = 1; const empieza = .6 + lim((dur - 1 - segundosLeer(v.guia_texto || "") / ritmo) / 3, 0, .6);      // como guia.py
   let muneco = null, boca = null;
   if (hayGuia) { const alto = Math.min({pequeno:440, grande:700}[v.guia_tam] || 560, v.subs === "sin" ? 700 : 440) / 19.2;
     boca = pon(el("i"), {position:"absolute", left:"37.5%", top:`${315 / 6.42}%`, width:"25%", height:`${70 / 6.42}%`, background:"url(guia/bocas.png) 0 0/100% 500%"});
@@ -190,12 +190,13 @@ async function verPrevia(it) {
     dib.style.transform = `scale(${lim(t / .2) + .15 * Math.sin(lim(t / .35) * Math.PI)})`; dib.setAttribute("opacity", lim((3 - t) / .2));
     let s = 0, frase = ""; for (let k = 0; k < frases.length; k++) { s += pesos[k] / peso * dur; if (t < s) { frase = frases[k]; break; } } if (letras.textContent !== frase) letras.textContent = frase;
     // guía y sonido
-    if (en && !fin && va && leido.length && t >= .6) decir();
+    if (en && !fin && va && leido.length && t >= empieza) decir();
     if (muneco) { muneco.style.visibility = t >= entra ? "visible" : "hidden"; muneco.style.transform = `translateY(${220 * Math.max(0, 1 - (t - entra) / .45) ** 3}%) rotate(${Math.sin(t * 2) * .6}deg)`;
-      const mueve = en && !fin && (v.guia === "voz" || (voz ? hablando : t >= .6 && t < .6 + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
-    const baja = hablando ? .3 : 1, voc = v.guia === "leer" && hayGuia ? muda : 1;
-    if (musica) { const suena = en && !fin && va; musica.volume = lim((v.sonido === "mezcla" ? .2 : .6) * voc * baja * lim(t) * lim((dur - t) / 1.5)); if (suena && musica.paused) musica.play().catch(() => {}); else if (!suena && !musica.paused) musica.pause(); }
-    for (const x of [h, prev]) if (x?.m) x.m.volume = lim((x === prev ? 1 - p : lim(p)) * voc * baja);
+      const mueve = en && !fin && (v.guia === "voz" || (voz ? hablando : t >= empieza && t < empieza + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
+    // mientras habla el guía baja el resto, y vuelve cuando calla
+    const meta = hablando || (dicho && dicho < leido.length) ? {ambiente:.5, voz:.15}[v.guia_sonido] || .3 : 1; nivel = meta < nivel ? Math.max(meta, nivel - dt / .3) : Math.min(meta, nivel + dt / .8);
+    if (musica) { const suena = en && !fin && va; musica.volume = lim((v.sonido === "mezcla" ? .2 : .6) * nivel * lim(t) * lim((dur - t) / 1.5)); if (suena && musica.paused) musica.play().catch(() => {}); else if (!suena && !musica.paused) musica.pause(); }
+    for (const x of [h, prev]) if (x?.m) x.m.volume = lim((x === prev ? 1 - p : lim(p)) * nivel);
     linea.style.width = t / dur * 100 + "%";
   }
   reloj = requestAnimationFrame(cuadro);
@@ -359,7 +360,8 @@ function bloqueGuia(it) {
   const elige = (campo, rot, ops, def) => { const s = el("select", {id:campo + it.id}); opciones(s, ops); s.value = v[campo] || def; s.onchange = () => { v[campo] = s.value; ver(); }; return el("label", {}, rot, s); };
   const txt = it.guiaTexto = el("textarea", {id:"guia_texto" + it.id, rows:5, maxLength:1500, placeholder:"Escribe lo que quieres que diga", oninput() { v.guia_texto = this.value; v.guia_mio = true; pintar(); }});
   const auto = el("button", {type:"button", textContent:"Volver al texto del guion", style:"background:var(--hondo);width:100%;margin-top:8px", onclick() { v.guia_mio = false; ver(); }});
-  const caja = el("div", {}, el("label", {style:"margin-top:10px"}, "Qué dice (en portugués de Portugal)", txt), auto);
+  const caja = el("div", {}, el("label", {style:"margin-top:10px"}, "Qué dice (en portugués de Portugal)", txt), auto,
+    el("div", {style:"margin-top:10px"}, elige("guia_sonido", "Música y sonido mientras habla", [["equilibrado", "Equilibrado"], ["ambiente", "Más ambiente"], ["voz", "Más voz"]], "equilibrado")));
   const quienes = el("div", {role:"group", ariaLabel:"Elegir personaje", style:"display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;margin-top:10px"}, ...GUIAS.map(([k, n]) => { const b = el("button", {type:"button", style:"flex:none;width:88px;padding:6px 4px;background:var(--hondo);font-size:13px;font-weight:600;line-height:1.2", onclick() { v.guia_quien = k; ver(); }},
     el("img", {src:`guia/${k}.png`, alt:"", width:56, height:90, loading:"lazy", style:"display:block;margin:0 auto 4px"}), n); b.dataset.k = k; return b; }));
   // Claude escribe el texto: se abre con el encargo ya puesto (y copiado, por si no se rellena solo) y aquí se pega la respuesta. No necesita clave ni servidor.
@@ -850,7 +852,7 @@ function fila(it, i, nombres) {     // las claves son las de lote.py (COLUMNAS)
   return {id:i + 1, archivos:it.clips.map(c => nombres.get(c)).join(";"), titulo:v.titulo.trim(), detalle:v.detalle.trim(), elementos:v.dibujo,
     sonido:{musica:"Solo música", mezcla:"Original + música", original:"Original"}[v.sonido], musica:v.sonido === "original" ? "" : v.musica, vol:v.sonido === "mezcla" ? 20 : 60,
     calidad:"HD", recorte:rec.some(Boolean) ? rec.join(";") : "", foto_seg:v.segundos, duracion:v.duracion || "", subs:{sin:"Sin", auto:"Auto", con:"Con"}[v.subs], subs_texto:v.subs === "con" ? v.texto.trim() : "",
-    idioma:$("idioma").value, filtro:v.filtro === "bn" ? "blanco y negro" : v.filtro, estilo:v.estilo, fondo:it.clips.some(c => c.fondo) ? it.clips.map(c => !c.fondo ? "" : c.fondo.modo === "persona" || c.fondo.color ? textoFondo(c.fondo, nombres.get(c.fondo.clip)) : "").join(";") : "", separador:v.separador, entrada:v.entrada, hashtags:it.hash.valor().join(" "), ...Object.fromEntries(TEXTOS.map(([c]) => [c, v[c]?.trim()]).filter(([, x]) => x)), ...(v.guia ? {guia:v.guia, guia_texto:v.guia === "leer" ? v.guia_texto.trim() : "", guia_lado:v.guia_lado || "izquierda", guia_tam:v.guia_tam || "normal", guia_quien:v.guia_quien || guiaDe(it)} : {})};
+    idioma:$("idioma").value, filtro:v.filtro === "bn" ? "blanco y negro" : v.filtro, estilo:v.estilo, fondo:it.clips.some(c => c.fondo) ? it.clips.map(c => !c.fondo ? "" : c.fondo.modo === "persona" || c.fondo.color ? textoFondo(c.fondo, nombres.get(c.fondo.clip)) : "").join(";") : "", separador:v.separador, entrada:v.entrada, hashtags:it.hash.valor().join(" "), ...Object.fromEntries(TEXTOS.map(([c]) => [c, v[c]?.trim()]).filter(([, x]) => x)), ...(v.guia ? {guia:v.guia, guia_texto:v.guia === "leer" ? v.guia_texto.trim() : "", guia_lado:v.guia_lado || "izquierda", guia_tam:v.guia_tam || "normal", ...(v.guia === "leer" ? {guia_sonido:v.guia_sonido || "equilibrado"} : {}), guia_quien:v.guia_quien || guiaDe(it)} : {})};
 }
 /** Primer campo que falta o está mal, o null. */
 function falta(its) {
