@@ -336,6 +336,22 @@ function contar() {
 let paraEste = null;                  // el vídeo que pidió la historia de un lugar
 const lugarPendiente = () => { try { const x = JSON.parse(leer("lotes_lugar")); return x?.g.redes_por && Date.now() - x.cuando < 12 * 3600000 ? x.g : null; } catch { return null; } };
 const avisoLugar = el("div", {className:"nota", hidden:true, style:"display:flex;gap:10px;align-items:center;justify-content:space-between"}); $("v1").prepend(avisoLugar);
+// ---------- Instalar: solo instalada aparece en «Compartir» de Google Fotos ----------
+const suelta = matchMedia("(display-mode: standalone)").matches, instalar = el("div", {className:"nota", hidden:true});
+$("v1").prepend(instalar);
+let pideInstalar = null;
+function pintarInstalar(hecho) {
+  if (suelta || !/Android/i.test(navigator.userAgent)) return;
+  instalar.hidden = !hecho && leer("lotes_sin_instalar") === "1"; if (instalar.hidden) return;
+  const txt = t => el("p", {textContent:t, style:"margin:0 0 8px"}), b = (t, f, c) => el("button", {type:"button", textContent:t, className:c || "", style:"margin-right:8px", onclick:f});
+  const luego = b("Ahora no", () => { guardar("lotes_sin_instalar", "1"); instalar.hidden = true; });
+  if (hecho) return instalar.replaceChildren(txt("Instalada. Espera un minuto y ábrela desde su icono. Ya podrás usar «Compartir» en Google Fotos y elegir Viagens Influencer."));
+  if (!pideInstalar) return instalar.replaceChildren(txt("Para compartir desde Google Fotos, usa la app instalada. Si ya la instalaste, ábrela desde su icono. Si no, abre esta página en Chrome y en el menú ⋮ pulsa «Añadir a pantalla de inicio» y luego «Instalar»."), luego);
+  instalar.replaceChildren(txt("Instala la app para que aparezca en «Compartir» de Google Fotos."), b("Instalar", async () => { const x = pideInstalar; pideInstalar = null; await x.prompt(); if ((await x.userChoice).outcome === "accepted") pintarInstalar(true); else pintarInstalar(); }, "sol"), luego);
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); pideInstalar = e; pintarInstalar(); });
+addEventListener("appinstalled", () => pintarInstalar(true));
+setTimeout(() => { if (!pideInstalar) pintarInstalar(); }, 6000);
 /** Recuerda el lugar mientras se graba o se elige el vídeo, aunque el móvil cierre la app. */
 function esperarLugar(g) { guardar("lotes_lugar", g ? JSON.stringify({g:{id:g.id, nombre:g.nombre, titulo:g.titulo, detalle:g.detalle, dibujo:g.dibujo, serio:g.serio, yt:g.yt, tags:g.tags, redes_por:g.redes_por, efectos:g.efectos, guion:g.guion}, cuando:Date.now()}) : null); pintarLugar(); }
 function pintarLugar() {
