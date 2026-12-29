@@ -313,8 +313,8 @@ function arrastrar(asa, caja, rejilla, alSoltar) {
 // Un clip puede llevar otro archivo detrás (c.fondo.clip): se guarda, se sube y se borra con él
 const conFondo = c => c.fondo?.clip ? [c, c.fondo.clip] : [c];
 const tirar = c => conFondo(c).forEach(x => { URL.revokeObjectURL(x.url); olvidar(x); });
-// En Android, si solo se piden fotos y vídeos, Chrome abre un selector que a veces entrega archivos ilegibles. Con otro tipo más abre el explorador normal.
-const ACEPTA = "video/*,image/*" + (/Android/i.test(navigator.userAgent) ? ",application/octet-stream" : "");
+// Solo fotos y vídeos: así Android abre su galería, con lo de la cámara primero. A veces entrega archivos ilegibles, y por eso se copian al elegirlos (legible).
+const ACEPTA = "video/*,image/*";
 $("archivos").accept = ACEPTA;
 const leeTrozo = (f, a, b) => f.slice(a, b).arrayBuffer().then(x => x.byteLength === b - a ? x : null, () => null);
 /** Copia a memoria los primeros «fin» bytes, a trozos. null si alguno no se puede leer. */
@@ -333,7 +333,7 @@ async function legible(f) {
   while (a < z) { const m = (a + z) >> 1 || 1; if (await leeTrozo(f, m, m + 1)) a = m + 1; else z = m; }
   return await leeTrozo(f, 0, 1) && a > 1000 ? copiar(f, a) : null;
 }
-const NO_LEE = k => `${k === 1 ? "Android no deja leer 1 archivo y no se ha añadido" : `Android no deja leer ${k} archivos y no se han añadido`}. Elige otra vez con el botón amarillo de arriba. Si solo está en Google Fotos, ábrelo allí y descárgalo antes.`;
+const NO_LEE = k => `${k === 1 ? "Android no deja leer 1 archivo y no se ha añadido" : `Android no deja leer ${k} archivos y no se han añadido`}. Elige otra vez con el botón «Archivos o Google Fotos», arriba. Si solo está en la nube, descárgalo antes.`;
 const hacerClip = f => ({id:++n, uid:crypto.randomUUID(), nombre:f.name, url:URL.createObjectURL(f), file:f, foto:f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)});
 let cargaFondo;
 async function cambiarFondo(it, c) {
@@ -583,10 +583,10 @@ async function anadirArchivos(files, destino) {
   clearTimeout(lento); await restaurado; if ($("cuantos").textContent === "Leyendo los archivos…") contar();
   const clips = leidos.filter(Boolean).map(hacerClip), mal = files.length - clips.length;
   if (mal && !destino) { $("compartirMal").hidden = false; $("compartirMal").textContent = NO_LEE(mal); $("compartirMal").scrollIntoView({block:"center"}); }
-  if (!clips.length) { if (destino) { destino.malo.textContent = NO_LEE(mal).replace("con el botón amarillo de arriba", "con «Añadir»"); destino.malo.hidden = false; } return false; }
+  if (!clips.length) { if (destino) { destino.malo.textContent = NO_LEE(mal); destino.malo.hidden = false; } return false; }
   if (destino) {                                   // sumar a un vídeo ya empezado: no cambia el viaje ni mueve la página arriba
     destino.clips.push(...clips); repintar(destino); destino.nodo.querySelector(".suma, .mini:last-child")?.scrollIntoView({block:"nearest"});
-    if (mal) { destino.malo.textContent = NO_LEE(mal).replace("con el botón amarillo de arriba", "con «Añadir»"); destino.malo.hidden = false; }
+    if (mal) { destino.malo.textContent = NO_LEE(mal); destino.malo.hidden = false; }
     return guardarArchivos(clips);
   }
   const v = detectarViaje(clips.map(c => c.nombre)); if (v) { $("viaje").value = v; guardarViaje(); }
@@ -607,10 +607,10 @@ for (const x of ["archivos", "archivosOtra"]) $(x).onchange = e => {
 let clienteFotos = null, fotosEnCurso = null;
 const enMB = x => (x / 1048576).toFixed(x < 1e7 ? 1 : 0);
 /** Sin conectar, en Android queda el explorador del móvil, que ya enseña Google Fotos. */
-// En Android, un solo botón para todo: el explorador deja marcar fotos y vídeos a la vez, del móvil y de otras apps como Google Fotos.
-const ayudaElegir = el("p", {className:"arch", hidden:true, style:"white-space:normal;margin-top:8px", textContent:"Puedes marcar fotos y vídeos a la vez: mantén pulsado el primero y toca los demás. En el menú ☰ de esa pantalla eliges Galería, Google Fotos o Descargas."});
-$("otraCaja").before(ayudaElegir);
-function pintarFotos() { const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; ayudaElegir.hidden = !movil; $("otraCaja").hidden = true; $("fotos").hidden = movil || SIN_SERVIDOR; }
+// En Android hay dos botones y en los dos se marcan fotos y vídeos a la vez: la galería (cámara) y el explorador, con otras apps como Google Fotos.
+const ayudaElegir = el("p", {className:"arch", hidden:true, style:"white-space:normal;margin-top:8px", textContent:"El botón amarillo abre las fotos y vídeos de tu cámara. En los dos puedes marcar fotos y vídeos a la vez."});
+$("otraCaja").after(ayudaElegir); $("otraCaja").firstChild.textContent = "Archivos o Google Fotos";
+function pintarFotos() { const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; ayudaElegir.hidden = !movil; $("otraCaja").hidden = !movil; $("fotos").hidden = movil || SIN_SERVIDOR; }
 function decirFotos(t, enCurso) { $("fotosCaja").hidden = !t; $("fotosTxt").textContent = t || ""; $("fotosNo").textContent = enCurso ? "Cancelar" : "Cerrar"; $("fotos").disabled = !!enCurso; }
 $("fotosNo").onclick = () => { fotosEnCurso?.abort(); fotosEnCurso = null; decirFotos(""); };
 $("fotos").onclick = async () => {
