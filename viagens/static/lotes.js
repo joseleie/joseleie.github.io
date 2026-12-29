@@ -114,7 +114,7 @@ async function verPrevia(it) {
   const v = it.val, P = {position:"absolute", inset:"0", width:"100%", height:"100%"}, pon = (e, s) => { Object.assign(e.style, s); return e; }, svg = () => { const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 1080 1920"); return pon(s, {...P, pointerEvents:"none"}); };
   const dlg = el("dialog", {ariaLabel:"Cómo queda el vídeo"}), caja = el("div"), luz = el("div"), tapas = svg(), capas = pon(it.svg.cloneNode(true), {...P, pointerEvents:"none"}), letras = el("p"), estado = el("p", {textContent:"Preparando…"}), linea = el("i"), nota = el("p");
   const esc = el("div", {}, caja, tapas, letras, capas, estado), boton = el("button", {type:"button", className:"sol", textContent:"Pausa"}), cerrar = el("button", {type:"button", textContent:"Cerrar", style:"background:var(--hondo)", onclick:() => dlg.close()});
-  pon(dlg, {padding:"10px", width:"min(96vw, 460px)", maxHeight:"98dvh"}); pon(esc, {position:"relative", aspectRatio:"9/16", height:"min(calc(98dvh - 170px), calc((min(96vw, 460px) - 20px) * 16 / 9))", margin:"0 auto", overflow:"hidden", borderRadius:"10px", background:"#000", containerType:"size"});
+  pon(dlg, {padding:"10px", boxSizing:"border-box", overflowX:"hidden", width:"min(96vw, 460px)", maxHeight:"98dvh"}); pon(esc, {position:"relative", aspectRatio:"9/16", width:"min(100%, calc((98dvh - 170px) * 9 / 16))", margin:"0 auto", overflow:"hidden", borderRadius:"10px", background:"#000", containerType:"size"});
   pon(caja, {...P, overflow:"hidden", isolation:"isolate"}); pon(luz, {...P, opacity:0, zIndex:3}); caja.append(luz); pon(letras, {position:"absolute", left:"6%", right:"6%", bottom:"33cqh", margin:0, textAlign:"center", font:"700 4.4cqh/1.2 Arial,sans-serif", color:"#fff", textShadow:"0 0 4px #000,0 0 4px #000,0 0 4px #000"});
   if (v.subs === "con") letras.style.bottom = "34cqh";
   pon(estado, {...P, margin:0, display:"grid", placeItems:"center", textAlign:"center", padding:"20px", background:"#0009"}); estado.setAttribute("role", "status");
@@ -150,7 +150,7 @@ async function verPrevia(it) {
     if (hojas.has(i)) return hojas.get(i);
     const x = cl[i], w = pon(el("div"), {...P, overflow:"hidden", visibility:"hidden", zIndex:1}), h = {w, x, m:null, mal:false, fuera() { if (h.m) { h.m.pause(); h.m.removeAttribute("src"); h.m.load(); } w.remove(); }}; w.style.maskRepeat = "repeat";
     if (x.c.foto) w.append(pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"cover", filter:"blur(12px)", transform:"scale(1.1)"}), pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"contain"}));
-    else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { if (x.a) m.currentTime = x.a; }; m.onerror = () => { h.mal = true; }; w.append(m); }
+    else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { if (x.a) m.currentTime = x.a; }; m.onerror = () => { h.mal = true; leeTrozo(x.c.file, 0, 1).then(ok => { h.roto = !ok; }); }; w.append(m); }
     for (const e of w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
     caja.append(w); hojas.set(i, h); return h; };
   let t = 0, antes = 0, en = true, fin = false, atasco = 0;
@@ -179,7 +179,7 @@ async function verPrevia(it) {
       if (va) { atasco = 0; const m = h.m; let n = t + dt; if (m && !h.mal && !m.ended && !m.paused) { const real = cl[i].ini + (m.currentTime - cl[i].a) / vel; if (Math.abs(real - n) > .25) n = Math.max(t, Math.min(n + .05, real)); } t = n; } else atasco += dt;
       if (t >= dur) { t = dur; fin = true; parado(); boton_(); }
     }
-    const espera = h.mal ? "Este vídeo no se puede ver aquí, pero se puede crear igual." : !fin && atasco > .4 ? "Preparando…" : fin ? "▶ Ver otra vez" : en ? "" : "▶ Seguir"; if (estado.textContent !== espera) estado.textContent = espera; estado.style.visibility = espera ? "visible" : "hidden";
+    const espera = h.roto ? "Android ya no deja leer este archivo. Quítalo y elígelo otra vez." : h.mal ? "Este vídeo no se puede ver aquí, pero se puede crear igual." : !fin && atasco > .4 ? "Preparando…" : fin ? "▶ Ver otra vez" : en ? "" : "▶ Seguir"; if (estado.textContent !== espera) estado.textContent = espera; estado.style.visibility = espera ? "visible" : "hidden";
     // imagen
     luz.style.opacity = 0; for (const x of hojas.values()) { const s = x.w.style; s.visibility = x === h || x === prev ? "visible" : "hidden"; s.zIndex = x === h ? 2 : 1; s.opacity = 1; s.transform = s.filter = s.clipPath = s.maskImage = s.maskSize = ""; }
     if (prev) pasar(v.separador === "variado" ? VARIADO[(i - 1) % 10] : v.separador, lim(p), prev.w, h.w, luz);
@@ -313,6 +313,27 @@ function arrastrar(asa, caja, rejilla, alSoltar) {
 // Un clip puede llevar otro archivo detrás (c.fondo.clip): se guarda, se sube y se borra con él
 const conFondo = c => c.fondo?.clip ? [c, c.fondo.clip] : [c];
 const tirar = c => conFondo(c).forEach(x => { URL.revokeObjectURL(x.url); olvidar(x); });
+// En Android, si solo se piden fotos y vídeos, Chrome abre un selector que a veces entrega archivos ilegibles. Con otro tipo más abre el explorador normal.
+const ACEPTA = "video/*,image/*" + (/Android/i.test(navigator.userAgent) ? ",application/octet-stream" : "");
+$("archivos").accept = ACEPTA;
+const leeTrozo = (f, a, b) => f.slice(a, b).arrayBuffer().then(x => x.byteLength === b - a ? x : null, () => null);
+/** Copia a memoria los primeros «fin» bytes, a trozos. null si alguno no se puede leer. */
+async function copiar(f, fin = f.size) {
+  const partes = []; for (let a = 0; a < fin; a += 4194304) { const x = await leeTrozo(f, a, Math.min(fin, a + 4194304)); if (!x) return null; partes.push(new Blob([x])); }
+  return new File(partes, f.name, {type:f.type, lastModified:f.lastModified});
+}
+/** Una copia legible del archivo, también si Android dice mal su tamaño, o null si no hay forma de leerlo. */
+async function legible(f) {
+  if (!f.size || !await leeTrozo(f, 0, 1)) return null;
+  if (await leeTrozo(f, f.size - 1, f.size)) {      // siempre una copia propia: el permiso del original puede caducar en cualquier momento
+    if (f.size > 1e9) return f;
+    const c = await copiar(f); return !c ? null : await leeTrozo(c, c.size - 1, c.size) ? c : f;      // sin sitio para la copia: el original
+  }
+  let a = 1, z = f.size - 1;      // [0, a) se lee; el byte z, no
+  while (a < z) { const m = (a + z) >> 1 || 1; if (await leeTrozo(f, m, m + 1)) a = m + 1; else z = m; }
+  return await leeTrozo(f, 0, 1) && a > 1000 ? copiar(f, a) : null;
+}
+const NO_LEE = k => `${k === 1 ? "Android no deja leer 1 archivo y no se ha añadido" : `Android no deja leer ${k} archivos y no se han añadido`}. Elige otra vez con el botón amarillo de arriba. Si solo está en Google Fotos, ábrelo allí y descárgalo antes.`;
 const hacerClip = f => ({id:++n, uid:crypto.randomUUID(), nombre:f.name, url:URL.createObjectURL(f), file:f, foto:f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)});
 let cargaFondo;
 async function cambiarFondo(it, c) {
@@ -435,7 +456,7 @@ function filaFondo(it, c) {
 }
 /** Botón para sumar más vídeos o fotos a un vídeo que ya está empezado. */
 function sumar(it, clase, ...dentro) {
-  const x = el("input", {type:"file", accept:"video/*,image/*", multiple:true, ariaLabel:"Añadir más vídeos o fotos a este vídeo"});
+  const x = el("input", {type:"file", accept:ACEPTA, multiple:true, ariaLabel:"Añadir más vídeos o fotos a este vídeo"});
   x.onchange = () => { const f = [...x.files]; x.value = ""; anadirArchivos(f, it); };
   return el("label", {className:clase}, ...dentro, x);
 }
@@ -446,7 +467,7 @@ function filasClips(it) {   // «Un vídeo» con varios archivos: ver, ordenar, 
   const rejilla = el("div", {className:"minis"});
   rejilla.append(...it.clips.map((c, i) => {
     const foto = el("div", {className:"foto"}), caja = el("div", {className:"mini" + (i >= MAX_CLIPS ? " sobra" : "")});
-    miniatura(c).then(u => foto.replaceChildren(u ? el("img", {src:u, alt:c.nombre}) : el("span", {textContent:c.nombre})));
+    miniatura(c).then(u => foto.replaceChildren(u ? el("img", {src:u, alt:c.nombre}) : el("span", {textContent:c.roto ? "No se puede leer. Quítalo y elígelo otra vez." : c.nombre})));
     const quita = el("button", {type:"button", className:"fuera", ariaLabel:"Quitar " + c.nombre, onclick(){ tirar(c); it.clips.splice(i, 1); if (it.clips.length) repintar(it); else quitar(it); }}, el("b", {textContent:"✕"}));
     caja._c = c; caja.append(foto, el("span", {className:"num", textContent:i + 1}), quita, el("div", {className:"dos"},
       el("button", {type:"button", textContent:"←", disabled:!i, ariaLabel:"Poner antes " + c.nombre, onclick:() => mover(i, -1)}), el("button", {type:"button", textContent:"→", disabled:i === n - 1, ariaLabel:"Poner después " + c.nombre, onclick:() => mover(i, 1)})),
@@ -556,18 +577,23 @@ function abrirGuiones() {
   cargaGuia.then(() => Guiones.abrir($("v9"), {alUsar:usarLugar, enEspanol:$("idioma").value === "es", para})).catch(() => { if (!window.Guiones) cargaGuia = null; $("v9").replaceChildren(el("p", {textContent:"No se han podido abrir los guiones. Conéctate una vez para que se guarden en el móvil."})); });
 }
 async function anadirArchivos(files, destino) {
-  await restaurado;
-  const clips = [...files].map(hacerClip);
-  if (!clips.length) return;
+  files = [...files]; if (!files.length) return;
+  const lento = setTimeout(() => { $("cuantos").textContent = "Leyendo los archivos…"; }, 500), leidos = [];
+  for (const f of files) leidos.push(await legible(f));      // antes que nada: Android puede retirar el permiso enseguida
+  clearTimeout(lento); await restaurado; if ($("cuantos").textContent === "Leyendo los archivos…") contar();
+  const clips = leidos.filter(Boolean).map(hacerClip), mal = files.length - clips.length;
+  if (mal && !destino) { $("compartirMal").hidden = false; $("compartirMal").textContent = NO_LEE(mal); $("compartirMal").scrollIntoView({block:"center"}); }
+  if (!clips.length) { if (destino) { destino.malo.textContent = NO_LEE(mal).replace("con el botón amarillo de arriba", "con «Añadir»"); destino.malo.hidden = false; } return false; }
   if (destino) {                                   // sumar a un vídeo ya empezado: no cambia el viaje ni mueve la página arriba
     destino.clips.push(...clips); repintar(destino); destino.nodo.querySelector(".suma, .mini:last-child")?.scrollIntoView({block:"nearest"});
+    if (mal) { destino.malo.textContent = NO_LEE(mal).replace("con el botón amarillo de arriba", "con «Añadir»"); destino.malo.hidden = false; }
     return guardarArchivos(clips);
   }
   const v = detectarViaje(clips.map(c => c.nombre)); if (v) { $("viaje").value = v; guardarViaje(); }
   if (modo === "uno" && actual()) { const it = actual(); it.clips.push(...clips); repintar(it); }
   else { const its = (modo === "uno" ? [clips] : clips.map(c => [c])).map(cs => ({id:++n, clips:cs})); const nodos = its.map(it => tarjeta(it)); if (modo === "uno") { porModo.uno.unshift(...its); $("lista").prepend(...nodos); } else { porModo.bulk.push(...its); $("lista").append(...nodos); } contar(); }
   if (modo === "uno" && lugarPendiente()) { const g = lugarPendiente(); ponerLugar(actual(), g); esperarLugar(null); }
-  $("cuantos").scrollIntoView({block:"start"});
+  if (!mal) $("cuantos").scrollIntoView({block:"start"});
   return guardarArchivos(clips);
 }
 // El segundo botón no filtra por tipo: así Android enseña su explorador con las demás apps (Google Fotos, Drive...).
@@ -779,7 +805,12 @@ async function guardarArchivos(clips) {
   navigator.storage?.persist?.().catch(() => {});
   let bien = true;
   for (const c of clips) {
-    try { await poner("f:" + c.uid, c.file); c.guardado = true; } catch { bien = false; espacioMal = true; }
+    const k = "f:" + c.uid;
+    try {
+      try { await poner(k, c.file); } catch (e) { const f = c.file.size < 3e8 && await copiar(c.file); if (!f) throw e; await poner(k, f); }
+      c.guardado = true;
+      const f = await sacar(k); if (f && !c.listo) { c.file = f; c.url = URL.createObjectURL(f); }      // desde ahora, la copia de la app: el permiso del original caduca
+    } catch { bien = false; espacioMal = true; }
     pintarBarra();
   }
   await guardarEstado(); return bien;
@@ -800,7 +831,7 @@ async function restaurar() {
       if (c.ligero && !b) c.preparado = c.ligero = false, c.partes = c.subido = null;
       if (c.cuando && Date.now() - c.cuando > DIA3) c.partes = c.subido = null;
       const fondo = c.fondo?.clip ? {...c.fondo, clip:await revivir(c.fondo.clip)} : c.fondo;
-      return {...c, fondo:fondo && (fondo.detras !== "archivo" || fondo.clip) ? fondo : undefined, id:++n, file, url:URL.createObjectURL(file), guardado:true, listo:c.preparado ? {b:b || file, cortado:c.cortado} : null};
+      return {...c, fondo:fondo && (fondo.detras !== "archivo" || fondo.clip) ? fondo : undefined, id:++n, file, roto:!await leeTrozo(file, 0, 1), url:URL.createObjectURL(file), guardado:true, listo:c.preparado ? {b:b || file, cortado:c.cortado} : null};
     };
     for (const m of ["uno", "bulk"]) {
       const its = [];
@@ -879,6 +910,7 @@ function fila(it, i, nombres) {     // las claves son las de lote.py (COLUMNAS)
 /** Primer campo que falta o está mal, o null. */
 function falta(its) {
   for (const it of its) {
+    const roto = it.clips.find(c => c.roto); if (roto) return [it.caja.titulo, `No se puede leer «${roto.nombre}». Quítalo y elígelo otra vez.`];
     if (!it.val.titulo.trim()) return [it.caja.titulo, "Escribe el título"];
     if (it.val.subs === "con" && !it.val.texto.trim()) return [it.texto, "Escribe los subtítulos o elige «Sin subtítulos»"];
     if (it.val.guia === "leer" && !it.val.guia_texto?.trim()) return [it.guiaTexto, "Escribe lo que dirá el guía o elige «Sin guía»"];
