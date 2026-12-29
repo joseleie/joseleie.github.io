@@ -530,7 +530,7 @@ function contar() {
   $("lista").classList.toggle("bulk", !uno); guardarPronto(); pintarBarra(); todosFuera.boton.hidden = k < 2;
   $("cuantos").textContent = !k ? "" : !uno ? q : k > 1 ? q + ", cada uno por separado" : hay ? "Así quedará" : "1 vídeo guardado";
   $("crear").textContent = uno ? "Crear el vídeo" : "Crear " + q; $("pie").hidden = !k || (uno && (k > 1 || !hay)) || $("v1").hidden;
-  $("elegir").textContent = uno ? (hay ? "Añadir otro clip o foto" : k ? "Hacer otro vídeo" : "Elegir vídeos o fotos") : "Elegir vídeos y fotos";
+  $("elegir").textContent = uno ? (hay ? "Añadir fotos y vídeos" : k ? "Hacer otro vídeo" : "Elegir fotos y vídeos") : "Elegir fotos y vídeos";
   $("ayuda").textContent = k ? "" : uno ? `Si eliges varios clips o fotos (hasta ${MAX_CLIPS}), se unen en un solo vídeo.` : "Cada archivo será un vídeo. Vienen ya rellenos, y cambias solo lo que quieras.";
 }
 // ---------- Lugar elegido en «Guiones» ----------
@@ -607,12 +607,10 @@ for (const x of ["archivos", "archivosOtra"]) $(x).onchange = e => {
 let clienteFotos = null, fotosEnCurso = null;
 const enMB = x => (x / 1048576).toFixed(x < 1e7 ? 1 : 0);
 /** Sin conectar, en Android queda el explorador del móvil, que ya enseña Google Fotos. */
-// Google Fotos sin servidor: con un solo tipo de archivo, Android abre su selector de fotos, que incluye las copias y álbumes de Google Fotos en la nube.
-const deNube = (t, accept) => { const x = el("input", {type:"file", accept, multiple:true}); x.onchange = () => { const f = [...x.files]; x.value = ""; if (f.length) anadirArchivos(f); }; return el("label", {className:"boton otra", style:"padding:6px 8px;text-align:center"}, t, x); };
-const nube = el("div", {hidden:true}, el("div", {style:"display:grid;grid-template-columns:1fr 1fr;gap:10px"}, deNube("Vídeos de Google Fotos", "video/*"), deNube("Fotos de Google Fotos", "image/*")),
-  el("p", {className:"arch", style:"white-space:normal;margin-top:8px", textContent:"¿No salen las que tienes en la nube? En esa pantalla abre ⋮, entra en los ajustes de la nube y elige Google Fotos."}));
-$("otraCaja").before(nube); $("otraCaja").firstChild.textContent = "Buscar en otra app o en Archivos";
-function pintarFotos() { nube.hidden = !/Android/i.test(navigator.userAgent) || !!clienteFotos; const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; $("otraCaja").hidden = !movil; $("fotos").hidden = movil || SIN_SERVIDOR; }
+// En Android, un solo botón para todo: el explorador deja marcar fotos y vídeos a la vez, del móvil y de otras apps como Google Fotos.
+const ayudaElegir = el("p", {className:"arch", hidden:true, style:"white-space:normal;margin-top:8px", textContent:"Puedes marcar fotos y vídeos a la vez: mantén pulsado el primero y toca los demás. En el menú ☰ de esa pantalla eliges Galería, Google Fotos o Descargas."});
+$("otraCaja").before(ayudaElegir);
+function pintarFotos() { const movil = /Android/i.test(navigator.userAgent) && !clienteFotos; ayudaElegir.hidden = !movil; $("otraCaja").hidden = true; $("fotos").hidden = movil || SIN_SERVIDOR; }
 function decirFotos(t, enCurso) { $("fotosCaja").hidden = !t; $("fotosTxt").textContent = t || ""; $("fotosNo").textContent = enCurso ? "Cancelar" : "Cerrar"; $("fotos").disabled = !!enCurso; }
 $("fotosNo").onclick = () => { fotosEnCurso?.abort(); fotosEnCurso = null; decirFotos(""); };
 $("fotos").onclick = async () => {
