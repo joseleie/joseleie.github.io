@@ -195,7 +195,7 @@ async function verPrevia(it) {
     if (muneco) { muneco.style.visibility = t >= entra ? "visible" : "hidden"; muneco.style.transform = `translateY(${220 * Math.max(0, 1 - (t - entra) / .45) ** 3}%) rotate(${Math.sin(t * 2) * .6}deg)`;
       const mueve = en && !fin && (v.guia === "voz" || (voz ? suena : t >= empieza && t < empieza + segundosLeer(v.guia_texto || "") / ritmo)); boca.style.backgroundPositionY = `${(mueve ? [1, 3, 2, 4, 1, 2, 0][Math.floor(t * 9) % 7] : 0) * 25}%`; }
     // mientras habla el guía baja el resto, y vuelve cuando calla
-    const meta = hablando || (dicho && dicho < leido.length) ? {ambiente:.5, voz:.15}[v.guia_sonido] || .3 : 1; nivel = meta < nivel ? Math.max(meta, nivel - dt / .3) : Math.min(meta, nivel + dt / .8);
+    const meta = hablando || (dicho && dicho < leido.length) ? {ambiente:.28, voz:.06}[v.guia_sonido] || .13 : 1; nivel = meta < nivel ? Math.max(meta, nivel - dt / .3) : Math.min(meta, nivel + dt / .8);
     if (musica) { const suena = en && !fin && va; musica.volume = lim((v.sonido === "mezcla" ? .2 : .6) * nivel * lim(t) * lim((dur - t) / 1.5)); if (suena && musica.paused) musica.play().catch(() => {}); else if (!suena && !musica.paused) musica.pause(); }
     for (const x of [h, prev]) if (x?.m) x.m.volume = lim((x === prev ? 1 - p : lim(p)) * nivel);
     linea.style.width = t / dur * 100 + "%";
