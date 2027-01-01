@@ -140,6 +140,7 @@ async function verPrevia(it) {
   if (leido.length) avisos.push(voz && habla ? "La voz es la de tu móvil; la del vídeo final es otra." : "Tu móvil no tiene voz de Portugal: aquí el guía no suena, pero en el vídeo final sí habla.");
   if (v.guia && !hayGuia) avisos.push("El guía no sale: el vídeo es demasiado corto o solo lleva música.");
   avisos.push(...sobraTexto(it));
+  if (v.ritmo && valeMejora(it, "ritmo")) avisos.push("Los cortes al ritmo se ajustan al crear el vídeo.");
   if (v.subs === "auto") avisos.push("Los subtítulos automáticos se hacen al crear el vídeo."); if (it.clips.some(c => c.fondo)) avisos.push("El cambio de fondo solo se ve en el vídeo final.");
   nota.textContent = avisos.join(" ");
   // capas del dibujo de la miniatura, cada una con su momento
@@ -149,10 +150,11 @@ async function verPrevia(it) {
   const HOJA = i => {
     if (hojas.has(i)) return hojas.get(i);
     const x = cl[i], w = pon(el("div"), {...P, overflow:"hidden", visibility:"hidden", zIndex:1}), h = {w, x, m:null, mal:false, fuera() { if (h.m) { h.m.pause(); h.m.removeAttribute("src"); h.m.load(); } w.remove(); }}; w.style.maskRepeat = "repeat";
-    if (x.c.foto) w.append(pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"cover", filter:"blur(12px)", transform:"scale(1.1)"}), pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"contain"}));
+    if (x.c.foto) w.append(h.zoom = pon(el("div", {}, pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"cover", filter:"blur(12px)", transform:"scale(1.1)"}), pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"contain"})), P));
     else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { if (x.a) m.currentTime = x.a; }; m.onerror = () => { h.mal = true; leeTrozo(x.c.file, 0, 1).then(ok => { h.roto = !ok; }); }; w.append(m); }
-    for (const e of w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
+    for (const e of h.zoom ? h.zoom.children : w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
     caja.append(w); hojas.set(i, h); return h; };
+  const vivas = v.foto_viva ? cl.filter(x => x.c.foto && !x.c.fondo) : [];
   let t = 0, antes = 0, en = true, fin = false, atasco = 0;
   const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = suena = false; habla?.cancel(); };
   function decir() {
@@ -181,7 +183,8 @@ async function verPrevia(it) {
     }
     const espera = h.roto ? "Android ya no deja leer este archivo. Quítalo y elígelo otra vez." : h.mal ? "Este vídeo no se puede ver aquí, pero se puede crear igual." : !fin && atasco > .4 ? "Preparando…" : fin ? "▶ Ver otra vez" : en ? "" : "▶ Seguir"; if (estado.textContent !== espera) estado.textContent = espera; estado.style.visibility = espera ? "visible" : "hidden";
     // imagen
-    luz.style.opacity = 0; for (const x of hojas.values()) { const s = x.w.style; s.visibility = x === h || x === prev ? "visible" : "hidden"; s.zIndex = x === h ? 2 : 1; s.opacity = 1; s.transform = s.filter = s.clipPath = s.maskImage = s.maskSize = ""; }
+    luz.style.opacity = 0; for (const x of hojas.values()) { const s = x.w.style; s.visibility = x === h || x === prev ? "visible" : "hidden"; s.zIndex = x === h ? 2 : 1; s.opacity = 1; s.transform = s.filter = s.clipPath = s.maskImage = s.maskSize = "";
+      const k = vivas.indexOf(x.x); if (k >= 0) { const u = .5 - .5 * Math.cos(Math.PI * lim((t - x.x.ini) / (Number(v.segundos) || 5))); x.zoom.style.transform = `scale(${1 + .12 * (k % 2 ? 1 - u : u)})`; } }
     if (prev) pasar(v.separador === "variado" ? VARIADO[(i - 1) % 10] : v.separador, lim(p), prev.w, h.w, luz);
     entrar(v.entrada, t, caja, tapas, ESTILO[v.estilo]);
     // título, dibujo y subtítulos
@@ -506,9 +509,33 @@ todosFuera.dlg.append(todosFuera.tit, el("p", {textContent:"Se borran de esta li
   el("button", {type:"button", className:"sol", textContent:"Quitar todos", onclick(){ todosFuera.dlg.close(); parar = true; [...porModo[modo]].forEach(quitar); guardarEstado(); scrollTo(0, 0); }})));
 document.body.append(todosFuera.dlg); $("cuantos").after(todosFuera.boton);
 todosFuera.boton.onclick = () => { todosFuera.tit.textContent = `¿Quitar los ${porModo[modo].length} vídeos?`; todosFuera.dlg.showModal(); };
+// ---------- Mejoras de imagen y sonido (mejoras.py) y estilo guardado ----------
+const MEJORAS = [["foto_viva", "Fotos con movimiento", "Se acercan y se alejan despacio."], ["estabilizar", "Quitar el temblor", "Recorta un poco los bordes y tarda más en crearse."], ["viento", "Quitar el viento", "Limpia el ruido del sonido grabado."], ["ritmo", "Cortes al ritmo de la música", "Acorta un poco los clips para que el cambio caiga en el golpe."]];
+function valeMejora(it, k) {
+  const video = it.clips.some(c => !c.foto && !esMapa(c));
+  return k === "foto_viva" ? it.clips.some(c => c.foto) : k === "ritmo" ? it.clips.length > 1 && it.val.sonido !== "original" : k === "viento" ? video && it.val.sonido !== "musica" : video;
+}
+const DE_ESTILO = ["filtro", "estilo", "separador", "entrada", "segundos", ...MEJORAS.map(m => m[0])];
+function estiloGuardado() { try { const e = JSON.parse(localStorage.getItem("lotes_estilo")); return e && typeof e === "object" ? Object.fromEntries(DE_ESTILO.filter(k => k in e).map(k => [k, e[k]])) : null; } catch { return null; } }
+document.head.append(el("style", {textContent:".sino{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--hondo);padding:10px 14px;margin-top:8px;font-size:16px;line-height:1.3}.sino small{display:block;font-weight:400;font-size:13px;margin-top:2px;opacity:.9}.sino b{flex:none;min-width:44px;text-align:center;border-radius:99px;padding:5px 10px;background:var(--sup)}.sino[aria-checked=true] b{background:var(--sol);color:#0F3B3A}"}));
+function bloqueMejoras(it) {
+  const res = el("summary"), sub = el("p", {className:"arch", style:"white-space:normal;margin:6px 0 0", textContent:"La nitidez, el volumen y el color de los vídeos HDR se arreglan solos."});
+  const filas = MEJORAS.map(([k, t, d]) => { const b = el("b"), f = el("button", {type:"button", className:"sino", onclick() { it.val[k] = it.tocado[k] = !it.val[k]; pintar(); guardarEstado(); }}, el("span", {}, t, el("small", {textContent:d})), b); f.setAttribute("role", "switch"); return {k, t, f, b}; });
+  const dicho = el("p", {className:"arch", hidden:true, style:"white-space:normal;margin:8px 0 0"}); dicho.setAttribute("role", "status");
+  const olvida = el("button", {type:"button", textContent:"Volver al estilo normal", style:"background:none;width:100%;min-height:44px;font-size:15px;text-decoration:underline", onclick() { try { localStorage.removeItem("lotes_estilo"); } catch { /* da igual */ } dicho.textContent = "Los próximos vídeos empezarán con el estilo normal."; dicho.hidden = false; olvida.hidden = true; }});
+  const guarda = el("button", {type:"button", textContent:"Empezar siempre con este estilo", style:"background:var(--hondo);width:100%;min-height:48px;margin-top:12px", onclick() {
+    try { localStorage.setItem("lotes_estilo", JSON.stringify(Object.fromEntries(DE_ESTILO.map(k => [k, it.val[k] ?? false])))); dicho.textContent = "Guardado. Los próximos vídeos empezarán con estos filtros, efectos, color del título y mejoras."; olvida.hidden = false; } catch { dicho.textContent = "No se ha podido guardar en este navegador."; }
+    dicho.hidden = false; }});
+  function pintar() {
+    const hay = filas.filter(x => valeMejora(it, x.k)); for (const x of filas) { x.f.hidden = !hay.includes(x); x.f.setAttribute("aria-checked", !!it.val[x.k]); x.b.textContent = it.val[x.k] ? "Sí" : "No"; }
+    res.textContent = "Mejoras: " + (hay.filter(x => it.val[x.k]).map(x => x.t.toLowerCase()).join(", ") || "ninguna activada"); olvida.hidden = !estiloGuardado();
+  }
+  it.verMejoras = pintar; return el("details", {}, res, ...filas.map(x => x.f), sub, guarda, olvida, dicho);
+}
 function repintar(it) { const {val, tocado} = it, viejo = it.nodo; const nuevo = tarjeta(it, val, tocado); viejo.replaceWith(nuevo); contar(); }
 function tarjeta(it, val, tocado) {
   it.val = val || {filtro:"vivido", estilo:"verde", segundos:"5", subs:"sin", separador:"fundido", entrada:"ninguno", texto:""}; it.val.entrada ||= "ninguno"; it.tocado = {}; it.sel = {}; it.caja = {};
+  if (!val && !tocado) tocado = estiloGuardado();
   const varios = it.clips.length > 1, c0 = it.clips[0], foto = it.clips.some(c => c.foto);
   it.hash = bloqueTags(it.tags ||= {mas:[], menos:[]});
   it.aviso = el("p", {className:"aviso", hidden:true, textContent:"El nombre del archivo no dice qué es. Elige o escribe el título."});
@@ -524,12 +551,12 @@ function tarjeta(it, val, tocado) {
       el("button", {type:"button", textContent:"✕ Quitar", ariaLabel:"Quitar el vídeo " + c0.nombre, style:"background:var(--hondo);min-height:44px;padding:4px 12px;font-size:14px", onclick:() => quitar(it)}))), it.sobra,
     el("div", {className:"campos", style:"margin-top:14px"}, lista(it, "titulo", "Título", [], {libre:true, max:40}), it.aviso, lista(it, "detalle", "Detalle", [], {libre:true, max:34})),
     ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), efecto(it, "separador", "Paso de uno a otro"))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos"), ...botonesMapa(it)]),
-    ...(varios ? [] : [filaFondo(it, c0)]), efecto(it, "entrada", "Efecto al empezar"), it.hash.caja, bloqueRedes(it), bloqueGuia(it), el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
+    ...(varios ? [] : [filaFondo(it, c0)]), efecto(it, "entrada", "Efecto al empezar"), it.hash.caja, bloqueRedes(it), bloqueGuia(it), bloqueMejoras(it), el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
       ...(foto ? [lista(it, "segundos", varios ? "Cada foto dura" : "Cuánto dura", FIJAS.segundos)] : []), ...(varios || c0.foto ? [] : [el("label", {}, "Qué parte", ...parte(c0))]),
       lista(it, "duracion", "Duración final", FIJAS.duracion, {clase:"ancho"}),
       lista(it, "filtro", "Filtro", FIJAS.filtro), lista(it, "estilo", "Color del título", FIJAS.estilo), ls)),
     it.malo = el("p", {className:"malo", hidden:true, style:"margin:10px 0 0"}), it.subir = el("button", {type:"button", className:"sol", hidden:true, textContent:"Subir solo este vídeo", style:"width:100%;min-height:52px;margin-top:10px", onclick(){ if (!subiendo) crear(it); }}));
-  it.malo.setAttribute("role", "alert"); for (const ev of ["input", "change"]) a.addEventListener(ev, () => { it.malo.hidden = true; }); a.addEventListener("change", () => it.verGuia());
+  it.malo.setAttribute("role", "alert"); for (const ev of ["input", "change"]) a.addEventListener(ev, () => { it.malo.hidden = true; }); a.addEventListener("change", () => { it.verGuia(); it.verMejoras(); });
   it.nodo = a;
   rellenar(it);
   for (const k of Object.keys(tocado || {})) {          // lo que ya había cambiado la persona
@@ -537,7 +564,7 @@ function tarjeta(it, val, tocado) {
     if (s.value !== v && it.caja[k]) { s.value = OTRO; it.caja[k].value = v; it.caja[k].hidden = false; } }
   if ("titulo" in it.tocado) it.aviso.hidden = true;
   for (const f of Object.values(it.alPintar)) f();
-  it.mus.hidden = it.val.sonido === "original"; txt.hidden = it.val.subs !== "con"; dibujar(it); resumen(it); it.verGuia();
+  it.mus.hidden = it.val.sonido === "original"; txt.hidden = it.val.subs !== "con"; dibujar(it); resumen(it); it.verGuia(); it.verMejoras();
   return a;
 }
 function contar() {
@@ -919,7 +946,7 @@ function fila(it, i, nombres) {     // las claves son las de lote.py (COLUMNAS)
   const v = it.val, rec = it.clips.map(recorte);
   return {id:i + 1, archivos:it.clips.map(c => nombres.get(c)).join(";"), titulo:v.titulo.trim(), detalle:v.detalle.trim(), elementos:v.dibujo,
     sonido:{musica:"Solo música", mezcla:"Original + música", original:"Original"}[v.sonido], musica:v.sonido === "original" ? "" : v.musica, vol:v.sonido === "mezcla" ? 20 : 60,
-    calidad:"HD", recorte:rec.some(Boolean) ? rec.join(";") : "", foto_seg:v.segundos, duracion:v.duracion || "", subs:{sin:"Sin", auto:"Auto", con:"Con"}[v.subs], subs_texto:v.subs === "con" ? v.texto.trim() : "",
+    calidad:"HD", ...Object.fromEntries(MEJORAS.filter(([k]) => v[k] && valeMejora(it, k)).map(([k]) => [k, "Sí"])), recorte:rec.some(Boolean) ? rec.join(";") : "", foto_seg:v.segundos, duracion:v.duracion || "", subs:{sin:"Sin", auto:"Auto", con:"Con"}[v.subs], subs_texto:v.subs === "con" ? v.texto.trim() : "",
     idioma:$("idioma").value, filtro:v.filtro === "bn" ? "blanco y negro" : v.filtro, estilo:v.estilo, fondo:it.clips.some(c => c.fondo) ? it.clips.map(c => !c.fondo ? "" : c.fondo.modo === "persona" || c.fondo.color ? textoFondo(c.fondo, nombres.get(c.fondo.clip)) : "").join(";") : "", separador:v.separador, entrada:v.entrada, hashtags:it.hash.valor().join(" "), ...Object.fromEntries(TEXTOS.map(([c]) => [c, v[c]?.trim()]).filter(([, x]) => x)), ...(v.guia ? {guia:v.guia, guia_texto:v.guia === "leer" ? v.guia_texto.trim() : "", guia_lado:v.guia_lado || "izquierda", guia_tam:v.guia_tam || "normal", ...(v.guia === "leer" ? {guia_sonido:v.guia_sonido || "equilibrado"} : {}), guia_quien:v.guia_quien || guiaDe(it)} : {})};
 }
 /** Primer campo que falta o está mal, o null. */
