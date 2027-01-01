@@ -23,6 +23,7 @@ const Stats = (() => {
 .st-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;flex:none}
 .st-hero{margin:0 0 16px}.st-hero strong{display:block;font-size:64px;line-height:1;font-weight:800;letter-spacing:-.02em}.st-hero span{font-size:16px}
 .st-datos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 18px}.st-datos strong{display:block;font-size:24px;line-height:1.2}.st-datos span{font-size:13px;line-height:1.3;display:block}
+.st-dia{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:end;background:var(--sup);border-radius:16px;padding:14px 16px;margin:0 0 14px}.st-dia strong{display:block;font-size:34px;line-height:1.1;font-weight:800}.st-dia span{font-size:13px}.st-dia svg{display:block;width:100%;max-width:420px;justify-self:end;overflow:visible}.st-dia text{fill:#DCE8E6;font:12px 'Be Vietnam Pro',system-ui,sans-serif}
 .st-g{position:relative;background:var(--hondo);border-radius:12px;padding:10px 0 4px;touch-action:pan-y}.st-g svg{display:block;width:100%}
 .st-g text{fill:#DCE8E6;font:12px 'Be Vietnam Pro',system-ui,sans-serif}.st-g:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .st-tip{position:absolute;top:8px;pointer-events:none;background:#F7F9F8;color:#10302F;border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.45;white-space:nowrap;z-index:1}
@@ -45,9 +46,10 @@ const Stats = (() => {
   // ---------- Gráfica de líneas. series: [{nombre, color, puntos:[[x, y]]}] ----------
   function grafica(series, {textoX, textoY = n, maxY, descripcion, marcas, medio}) {
     const g = el("div", {className:"st-g", tabIndex:0}); g.setAttribute("role", "img"); g.setAttribute("aria-label", descripcion);
-    const W = Math.max(240, medio && innerWidth >= 900 ? (ancho - 46) / 2 : ancho), H = 210, izq = 44, der = 16, arr = 12, aba = 26;
+    const W = Math.max(240, medio && innerWidth >= 900 ? (ancho - 46) / 2 : ancho), H = 210, der = 16, arr = 12, aba = 26;
     const xs = [...new Set(series.flatMap(s => s.puntos.map(p => p[0])))].sort((a, b) => a - b);
     const tope = maxY || escala(Math.max(1, ...series.flatMap(s => s.puntos.map(p => p[1]))));
+    const izq = Math.max(44, 18 + 7.4 * Math.max(...[tope / 2, tope].map(y => textoY(y).length)));      // que quepa el número más largo
     const X = x => xs.length < 2 ? izq : izq + (x - xs[0]) / (xs.at(-1) - xs[0]) * (W - izq - der), Y = y => arr + (1 - y / tope) * (H - arr - aba);
     const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("aria-hidden", "true");
     const nodo = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; s.append(e); return e; };
@@ -96,9 +98,26 @@ const Stats = (() => {
     const ref = h.findLast(x => Date.parse(ult.t) - Date.parse(x.t) >= 23 * 3600000 && claves.every(k => x[k])); if (!ref) return null;
     return suma(claves, k => (ult[k] || datos.redes[k])?.vistas) - suma(claves, k => ref[k].vistas);
   }
+  /** Vistas ganadas cada día: la última lectura del día menos la última del anterior. Solo días seguidos y con todas las redes. */
+  function porDia(claves) {
+    const dias = new Map(); for (const h of datos.historia) if (claves.every(k => h[k]?.vistas != null)) { const d = new Date(h.t); d.setHours(12, 0, 0, 0); dias.set(d.getTime(), suma(claves, k => h[k].vistas)); }
+    const l = [...dias]; return l.slice(1).map(([d, v], i) => ({d, v:Math.max(0, v - l[i][1]), seguido:Math.round((d - l[i][0]) / 86400000) === 1})).filter(x => x.seguido).slice(-7);
+  }
+  /** Lo último: las 24 horas en grande y, al lado, una barra por día. En claro, el último día, que aún no ha acabado. */
+  function ultimoDia(claves) {
+    const g = ganado(claves), l = porDia(claves); if (g == null) return null;
+    const c = el("section", {className:"st-dia"}, el("div", {}, el("span", {textContent:"Últimas 24 horas"}), el("strong", {textContent:(g > 0 ? "+" : "") + n(g)}), el("span", {textContent:g === 1 ? "vista" : "vistas"})));
+    if (l.length < 3) return c;
+    const W = Math.max(120, Math.min(ancho - 125, 420)), H = 74, s = document.createElementNS(NS, "svg"), paso = W / l.length, max = Math.max(1, ...l.map(x => x.v)), mejor = l.findIndex(x => x.v === max);
+    s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", "Vistas ganadas por día: " + l.map(x => `${dia(x.d)}, ${n(x.v)}`).join("; "));
+    const nodo = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; s.append(e); };
+    l.forEach((x, i) => { const alto = Math.max(2, x.v / max * (H - 34)), b = Math.min(26, paso - 4), cx = paso * (i + .5); nodo("rect", {x:cx - b / 2, y:H - 16 - alto, width:b, height:alto, rx:3, fill:i === l.length - 1 ? "#F7F9F8" : "#7FA9A4"});
+      if (i === mejor || i === l.length - 1) nodo("text", {x:Math.max(18, Math.min(W - 18, cx)), y:H - 21 - alto, "text-anchor":"middle"}, n(x.v)); });
+    nodo("text", {x:0, y:H - 1}, dia(l[0].d)); nodo("text", {x:W, y:H - 1, "text-anchor":"end"}, dia(l.at(-1).d)); c.append(s); return c;
+  }
   function hero(claves) {
-    const t = suma(claves, k => datos.redes[k]?.vistas), g = ganado(claves);
-    return el("p", {className:"st-hero"}, el("strong", {textContent:n(t)}), el("span", {textContent:(t === 1 ? "vista" : "vistas") + (claves.length > 1 ? " entre las tres redes" : ` en ${REDES[claves[0]]}`) + (g != null ? `, ${n(g)} en las últimas 24 horas` : "")}));
+    const t = suma(claves, k => datos.redes[k]?.vistas);
+    return el("p", {className:"st-hero"}, el("strong", {textContent:n(t)}), el("span", {textContent:(t === 1 ? "vista" : "vistas") + (claves.length > 1 ? " entre las tres redes" : ` en ${REDES[claves[0]]}`)}));
   }
   const cifras = l => el("div", {className:"st-datos"}, ...l.filter(x => x[0] != null).map(([x, t]) => el("div", {}, el("strong", {textContent:n(x)}), el("span", {textContent:t}))));
 
@@ -118,15 +137,15 @@ const Stats = (() => {
     const {media, total, l} = porTag(claves), MIN = 3; if (!total) return datos.videos.some(v => v.tags) ? null : bloque("Hashtags", "Saldrán con la próxima lectura. Pulsa «Actualizar ahora».");
     const campo = ordenTags, buenos = l.filter(g => g.n >= MIN).sort((a, b) => b[campo] - a[campo] || b.n - a.n), pocos = l.filter(g => g.n < MIN).sort((a, b) => b.media - a.media), max = Math.max(1, ...buenos.map(g => g[campo]));
     const color = claves.length > 1 ? "#F4B90A" : COLOR[claves[0]];
-    const fila = g => { const b = el("i"), r = media ? g.media / media : 1; b.style.cssText = `background:${color};width:${g[campo] / max * 100}%`; if (!g[campo]) b.style.display = "none";
+    const fila = g => { const b = el("i"), r = media ? g.media / media : 1; b.style.cssText = `background:${r >= 1.15 ? color : "#7FA9A4"};width:${g[campo] / max * 100}%`; if (!g[campo]) b.style.display = "none";
       const frente = r >= 1.15 ? `${n(r)} veces tu media` : r <= .85 ? `${pct(1 - r)} menos que tu media` : "como tu media";
       return el("li", {}, el("div", {className:"t"}, el("span", {textContent:"#" + g.t}), el("b", {textContent:n(Math.round(g[campo]))})), el("div", {className:"b"}, b),
         el("small", {textContent:[cosas(g.n, "vídeo", "vídeos"), campo === "media" ? frente : `${n(Math.round(g.media))} por vídeo`, g.gusta ? cosas(g.gusta, "me gusta", "me gusta") : null].filter(Boolean).join(", ")})); };
     const chip = (k, t) => { const b = el("button", {type:"button", textContent:t, onclick() { ordenTags = k; pintar(); }}); b.setAttribute("aria-pressed", campo === k); return b; };
-    return bloque("Qué hashtags funcionan", `${campo === "media" ? "Vistas por vídeo" : "Vistas en total"} con cada hashtag${claves.length > 1 ? ", sumando las redes" : ""}. Tu media es de ${n(Math.round(media))} por vídeo.`,
+    return bloque("Qué hashtags funcionan", `${campo === "media" ? "Vistas por vídeo" : "Vistas en total"} con cada hashtag${claves.length > 1 ? ", sumando las redes" : ""}. Tu media es de ${n(Math.round(media))} por vídeo. En color, los que la superan.`,
       el("div", {className:"st-tabs", role:"group", ariaLabel:"Ordenar los hashtags"}, chip("media", "Por vídeo"), chip("vistas", "En total")),
-      buenos.length ? el("ul", {className:"st-bar"}, ...buenos.slice(0, 8).map(fila)) : el("p", {className:"sub", textContent:`Ningún hashtag sale todavía en ${MIN} vídeos.`}),
-      buenos.length > 8 ? el("details", {}, el("summary", {textContent:`Ver los otros ${buenos.length - 8}`}), el("ul", {className:"st-bar"}, ...buenos.slice(8).map(fila))) : null,
+      buenos.length ? el("ul", {className:"st-bar"}, ...buenos.slice(0, 5).map(fila)) : el("p", {className:"sub", textContent:`Ningún hashtag sale todavía en ${MIN} vídeos.`}),
+      buenos.length > 5 ? el("details", {}, el("summary", {textContent:`Ver los otros ${buenos.length - 5}`}), el("ul", {className:"st-bar"}, ...buenos.slice(5).map(fila))) : null,
       pocos.length ? el("details", {}, el("summary", {textContent:`Usados en menos de ${MIN} vídeos (${pocos.length})`}), el("p", {className:"sub", textContent:"Son muy pocos vídeos para sacar conclusiones."}), el("table", {className:"st-tabla"}, el("tr", {}, ...["Hashtag", "Vídeos", "Por vídeo"].map(t => el("th", {textContent:t}))), ...pocos.map(g => el("tr", {}, ...["#" + g.t, n(g.n), n(Math.round(g.media))].map(t => el("td", {textContent:t})))))) : null,
       el("p", {className:"sub", style:"margin:10px 0 0", textContent:"Es una pista: también cuentan el tema del vídeo y los días que lleva publicado."}));
   }
@@ -135,18 +154,20 @@ const Stats = (() => {
   function todas() {
     const claves = Object.keys(REDES).filter(k => datos.redes[k]), grupos = new Map();
     for (const v of datos.videos) { if (!grupos.has(v.titulo)) grupos.set(v.titulo, {}); const g = grupos.get(v.titulo); g[v.red] = (g[v.red] || 0) + (v.vistas || 0); }
-    const total = g => suma(claves, k => g[k]), lista = [...grupos].map(([t, g]) => ({t, g, total:total(g)})).sort((a, b) => b.total - a.total).slice(0, 8).filter(x => x.total);
+    const total = g => suma(claves, k => g[k]), lista = [...grupos].map(([t, g]) => ({t, g, total:total(g)})).sort((a, b) => b.total - a.total).filter(x => x.total);
     const max = lista[0]?.total || 1, orden = [...claves].sort((a, b) => datos.redes[b].vistas - datos.redes[a].vistas), mv = datos.redes[orden[0]].vistas || 1;
+    const filaVideo = x => el("li", {}, el("div", {className:"t"}, el("span", {textContent:x.t}), el("b", {textContent:n(x.total)})),
+      el("div", {className:"b"}, ...claves.filter(k => x.g[k]).map(k => { const b = el("i"); b.style.cssText = `background:${COLOR[k]};width:${x.g[k] / max * 100}%`; return b; })),
+      el("small", {textContent:claves.filter(k => x.g[k] != null).map(k => `${REDES[k]} ${n(x.g[k])}`).join(", ")}));
     return [hero(claves),
       cifras([[suma(claves, k => datos.redes[k].me_gusta), "me gusta"], [suma(claves, k => datos.redes[k].seguidores), "seguidores"], [grupos.size, "vídeos distintos"]]),
-      graficaAcumulados(claves), bloqueTags(claves),
+      ultimoDia(claves), graficaAcumulados(claves), bloqueTags(claves),
       el("div", {className:"st-dos"},
         bloque("Dónde te ven más", null, el("ul", {className:"st-bar"}, ...orden.map(k => { const r = datos.redes[k], b = el("i"); b.style.cssText = `background:${COLOR[k]};width:${r.vistas / mv * 100}%`;
           return el("li", {}, el("div", {className:"t"}, el("span", {}, punto(k), REDES[k]), el("b", {textContent:n(r.vistas)})), el("div", {className:"b"}, b), el("small", {textContent:`${n(r.videos ? r.vistas / r.videos : 0)} vistas por vídeo, ${cosas(r.seguidores, "seguidor", "seguidores")}`})); }))),
         lista.length ? bloque("Dónde gusta cada vídeo", "Los más vistos, sumando las tres redes.", el("ul", {className:"st-ley"}, ...claves.map(k => el("li", {}, punto(k), REDES[k]))),
-          el("ul", {className:"st-bar"}, ...lista.map(x => el("li", {}, el("div", {className:"t"}, el("span", {textContent:x.t}), el("b", {textContent:n(x.total)})),
-            el("div", {className:"b"}, ...claves.filter(k => x.g[k]).map(k => { const b = el("i"); b.style.cssText = `background:${COLOR[k]};width:${x.g[k] / max * 100}%`; return b; })),
-            el("small", {textContent:claves.filter(k => x.g[k] != null).map(k => `${REDES[k]} ${n(x.g[k])}`).join(", ")}))))) : null)];
+          el("ul", {className:"st-bar"}, ...lista.slice(0, 5).map(filaVideo)),
+          lista.length > 5 ? el("details", {}, el("summary", {textContent:`Ver los otros ${lista.length - 5}`}), el("ul", {className:"st-bar"}, ...lista.slice(5).map(filaVideo))) : null) : null)];
   }
 
   // ---------- Una red ----------
@@ -168,7 +189,7 @@ const Stats = (() => {
   function una(k) {
     const r = datos.redes[k]; if (!r) return [el("p", {}, `Aún no hay datos de ${REDES[k]}.`)];
     const vs = videos(k).sort(porVistas), top = vs[0], t = r.vistas || 0, max = top?.vistas || 1, ps = pistas(k), out = [hero([k]),
-      cifras([[r.seguidores, r.seguidores === 1 ? "seguidor" : "seguidores"], [r.me_gusta, "me gusta"], [r.videos ? t / r.videos : 0, "vistas por vídeo"]]), graficaAcumulados([k])];
+      cifras([[r.seguidores, r.seguidores === 1 ? "seguidor" : "seguidores"], [r.me_gusta, "me gusta"], [r.videos ? t / r.videos : 0, "vistas por vídeo"]]), ultimoDia([k]), graficaAcumulados([k])];
     const der = [];
     if (top?.vistas) {
       const yt = datos.videos.find(v => v.red === "youtube" && v.publico && v.titulo === top.titulo), info = el("div", {}, el("b", {}, enlace(top)), el("strong", {textContent:n(top.vistas)}), el("span", {textContent:(top.vistas === 1 ? "vista" : "vistas") + `, ${pct(top.vistas / t)} del total`}),
