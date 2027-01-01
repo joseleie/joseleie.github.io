@@ -13,6 +13,8 @@ const Stats = (() => {
   const espera = ms => new Promise(ok => setTimeout(ok, ms));
   const suma = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
   const porVistas = (a, b) => (b.vistas || 0) - (a.vistas || 0);
+  // El mismo vídeo publicado con una errata en alguna red: aquí cuenta como uno, con el título bueno.
+  const ERRATAS = {"Blões de São João":"Balões de São João"};
   let gh, caja, sinPermiso, datos = null, vista = "stats", red = "todas", pidiendo = false, aviso = "", ancho = 0;
 
   document.head.append(el("style", {textContent:`
@@ -277,7 +279,7 @@ const Stats = (() => {
     partes.push(b, est); caja.replaceChildren(...partes.filter(Boolean)); if (datos && vista !== "dinero") window.Animar?.numeros(caja, ordenTags + red);
   }
 
-  async function leer() { datos = JSON.parse(await (await gh("/contents/metricas.json?ref=datos-metricas&t=" + Date.now(), {tipo:"blob"})).text()); }
+  async function leer() { datos = JSON.parse(await (await gh("/contents/metricas.json?ref=datos-metricas&t=" + Date.now(), {tipo:"blob"})).text()); for (const v of datos.videos) v.titulo = ERRATAS[v.titulo] || v.titulo; }
   const caducado = e => { if (e.constructor.name !== "SinPermiso") return false; sinPermiso(e.message); return true; };
   async function abrir(...a) {
     [gh, caja, sinPermiso, vista = "stats"] = a; pintar(); if (pidiendo) return;
