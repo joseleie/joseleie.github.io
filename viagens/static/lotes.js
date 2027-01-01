@@ -461,24 +461,26 @@ function sumar(it, clase, ...dentro) {
   return el("label", {className:clase}, ...dentro, x);
 }
 // ---------- Mapa animado de la ruta: un clip más, solo si la persona lo añade (tools/mapa/ruta.py) ----------
-const MAPA = "Mapa de la ruta.mp4";
-function botonMapa(it) {
-  if (modo !== "uno" || $("viaje").value !== "Vietnam" || it.clips.length >= MAX_CLIPS || it.clips.some(c => c.nombre === MAPA)) return null;
-  const b = el("button", {type:"button", className:"solouno", style:"background:var(--hondo);width:100%;margin:0 0 10px", textContent:"+ Añadir el mapa de la ruta (3 s)"});
+const MAPAS = [["Mapa de la ruta.mp4", () => "vietnam", "+ Mapa de la ruta (5 s)"], ["Mapa con sitios.mp4", () => "vietnam-sitios-" + $("idioma").value, "+ Mapa con los sitios de cada zona (11 s)"]], esMapa = c => MAPAS.some(m => m[0] === c.nombre);
+function botonesMapa(it) {
+  if (modo !== "uno" || $("viaje").value !== "Vietnam" || it.clips.length >= MAX_CLIPS || it.clips.some(esMapa)) return [];
+  return MAPAS.map(([nombre, archivo, texto]) => {
+  const b = el("button", {type:"button", className:"solouno", style:"background:var(--hondo);width:100%;margin:0 0 10px", textContent:texto});
   b.onclick = async () => {
     b.disabled = true; b.textContent = "Añadiendo el mapa…";
     try {
-      const r = await fetch("mapas/vietnam.mp4"); if (!r.ok) throw 0;
-      const c = hacerClip(new File([await r.arrayBuffer()], MAPA, {type:"video/mp4"}));
+      const r = await fetch(`mapas/${archivo()}.mp4`); if (!r.ok) throw 0;
+      const c = hacerClip(new File([await r.arrayBuffer()], nombre, {type:"video/mp4"}));
       it.clips.splice(1, 0, c); repintar(it); guardarArchivos([c]);      // el segundo: lo primero que se ve sigue siendo tuyo
     } catch { b.disabled = false; b.textContent = "No se ha podido cargar el mapa. Toca para probar otra vez"; }
   };
   return b;
+  });
 }
 function filasClips(it) {   // «Un vídeo» con varios archivos: ver, ordenar, elegir el trozo y quitar
   const n = it.clips.length, mover = (i, d) => { const [c] = it.clips.splice(i, 1); it.clips.splice(i + d, 0, c); repintar(it); };
   const cada = el("select", {id:"cada" + it.id}); opciones(cada, [["", "Elegir…"], ...["1", "2", "3", "5"].map(x => [x, segs(x)])]);
-  cada.onchange = () => { if (!cada.value) return; it.val.segundos = it.tocado.segundos = cada.value; for (const c of it.clips) if (!c.foto && c.nombre !== MAPA) c.parte = "0-" + cada.value; repintar(it); };
+  cada.onchange = () => { if (!cada.value) return; it.val.segundos = it.tocado.segundos = cada.value; for (const c of it.clips) if (!c.foto && !esMapa(c)) c.parte = "0-" + cada.value; repintar(it); };
   const rejilla = el("div", {className:"minis"});
   rejilla.append(...it.clips.map((c, i) => {
     const foto = el("div", {className:"foto"}), caja = el("div", {className:"mini" + (i >= MAX_CLIPS ? " sobra" : "")});
@@ -493,7 +495,7 @@ function filasClips(it) {   // «Un vídeo» con varios archivos: ver, ordenar, 
   }));
   if (n < MAX_CLIPS) rejilla.append(sumar(it, "mini suma", el("b", {textContent:"+"}), el("span", {textContent:"Añadir"})));
   return [...(n > MAX_CLIPS ? [el("p", {className:"malo", textContent:`Has elegido ${n} y el máximo es ${MAX_CLIPS}. Quita ${n - MAX_CLIPS} con la ✕.`})] : []),
-    el("p", {className:"arch", style:"white-space:normal", textContent:"Para cambiar el orden, mantén pulsada una imagen y arrástrala, o usa las flechas."}), rejilla, ...[botonMapa(it)].filter(Boolean), el("label", {}, "Que todos duren", cada)];
+    el("p", {className:"arch", style:"white-space:normal", textContent:"Para cambiar el orden, mantén pulsada una imagen y arrástrala, o usa las flechas."}), rejilla, ...botonesMapa(it), el("label", {}, "Que todos duren", cada)];
 }
 function quitar(it) { it.clips.forEach(tirar); porModo[modo] = porModo[modo].filter(x => x !== it); it.nodo.remove(); contar(); }
 // Quitar de golpe todos los que se están preparando. Se crea aquí y no en el HTML: así nunca falta si el móvil tiene guardada la página anterior.
@@ -521,7 +523,7 @@ function tarjeta(it, val, tocado) {
       el("button", {type:"button", textContent:"▶ Ver cómo queda", style:"background:var(--hondo);min-height:56px;outline:2px solid var(--sol);outline-offset:-2px", onclick:() => verPrevia(it)}),
       el("button", {type:"button", textContent:"✕ Quitar", ariaLabel:"Quitar el vídeo " + c0.nombre, style:"background:var(--hondo);min-height:44px;padding:4px 12px;font-size:14px", onclick:() => quitar(it)}))), it.sobra,
     el("div", {className:"campos", style:"margin-top:14px"}, lista(it, "titulo", "Título", [], {libre:true, max:40}), it.aviso, lista(it, "detalle", "Detalle", [], {libre:true, max:34})),
-    ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), efecto(it, "separador", "Paso de uno a otro"))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos"), ...[botonMapa(it)].filter(Boolean)]),
+    ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), efecto(it, "separador", "Paso de uno a otro"))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos"), ...botonesMapa(it)]),
     ...(varios ? [] : [filaFondo(it, c0)]), efecto(it, "entrada", "Efecto al empezar"), it.hash.caja, bloqueRedes(it), bloqueGuia(it), el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
       ...(foto ? [lista(it, "segundos", varios ? "Cada foto dura" : "Cuánto dura", FIJAS.segundos)] : []), ...(varios || c0.foto ? [] : [el("label", {}, "Qué parte", ...parte(c0))]),
       lista(it, "duracion", "Duración final", FIJAS.duracion, {clase:"ancho"}),

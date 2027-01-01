@@ -2,7 +2,7 @@
 // Además guarda la página de crear vídeos, para abrirla al instante aunque el servidor gratuito esté dormido (tarda hasta 1 minuto).
 const BASE = new URL('.', self.location).pathname.slice(0, -1);      // '' en la raíz; '/viagens' en GitHub Pages
 const CAJA = 'app', PAGINA = BASE + '/static/lotes.html', ESPERA = 2500;
-const ARCHIVOS = [PAGINA, ...['lotes.js', 'lotes-sugerencias.js', 'lotes-stats.js', 'lotes-creadores.js', 'lotes-fondo.js', 'lotes-guiones.js', 'guiones.json', 'hashtags.js', 'animar.js', 'mapas/vietnam.mp4', 'formas.json', 'mediabunny.min.js', 'apple-touch-icon.png', 'icon-192.png', 'logo.png'].map(x => BASE + '/static/' + x), BASE + '/manifest.webmanifest'];
+const ARCHIVOS = [PAGINA, ...['lotes.js', 'lotes-sugerencias.js', 'lotes-stats.js', 'lotes-creadores.js', 'lotes-fondo.js', 'lotes-guiones.js', 'guiones.json', 'hashtags.js', 'animar.js', 'mapas/vietnam.mp4', 'mapas/vietnam-sitios-pt.mp4', 'mapas/vietnam-sitios-es.mp4', 'formas.json', 'mediabunny.min.js', 'apple-touch-icon.png', 'icon-192.png', 'logo.png'].map(x => BASE + '/static/' + x), BASE + '/manifest.webmanifest'];
 // muestras de los efectos, para elegirlos también sin conexión
 ARCHIVOS.push(...['cine', 'circulo', 'color', 'cortina', 'destello', 'enfoque', 'fundido', 'giro', 'interferencia', 'persianas', 'telon', 'temblor', 'zoom'].map(x => `${BASE}/static/efectos/entrada-${x}.webp`), ...['arriba', 'cerrar', 'circulo', 'corte', 'deslizar', 'diagonal', 'flash', 'fundido', 'glitch', 'latigazo', 'luz', 'movido', 'negro', 'persianas', 'pixeles', 'puertas', 'puntos', 'reloj', 'sacudida', 'suave', 'subir', 'tiras', 'variado', 'vuelta', 'zoom', 'zoomrapido'].map(x => `${BASE}/static/efectos/separador-${x}.webp`));
 // personajes del guía animado
