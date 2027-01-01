@@ -102,6 +102,35 @@ const Stats = (() => {
   }
   const cifras = l => el("div", {className:"st-datos"}, ...l.filter(x => x[0] != null).map(([x, t]) => el("div", {}, el("strong", {textContent:n(x)}), el("span", {textContent:t}))));
 
+  // ---------- Hashtags ----------
+  let ordenTags = "media";
+  /** Vistas por vídeo de cada hashtag. Con las tres redes, un vídeo cuenta una vez y suma lo de todas. */
+  function porTag(claves) {
+    const vs = new Map(), tags = new Map(), clave = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (const v of datos.videos) if (claves.includes(v.red) && v.publico && v.tags) {
+      const id = claves.length > 1 ? v.titulo : v.red + (v.id || v.post), x = vs.get(id) || vs.set(id, {vistas:0, gusta:0, tags:new Map()}).get(id);
+      x.vistas += v.vistas || 0; x.gusta += v.me_gusta || 0; for (const t of v.tags) if (clave(t) !== "shorts" && !x.tags.has(clave(t))) x.tags.set(clave(t), t);
+    }
+    for (const x of vs.values()) for (const [k, t] of x.tags) { const g = tags.get(k) || tags.set(k, {t, n:0, vistas:0, gusta:0}).get(k); g.n++; g.vistas += x.vistas; g.gusta += x.gusta; }
+    return {media:vs.size ? suma([...vs.values()], x => x.vistas) / vs.size : 0, total:vs.size, l:[...tags.values()].filter(g => g.n < vs.size * .85).map(g => ({...g, media:g.vistas / g.n}))};
+  }
+  function bloqueTags(claves) {
+    const {media, total, l} = porTag(claves), MIN = 3; if (!total) return datos.videos.some(v => v.tags) ? null : bloque("Hashtags", "Saldrán con la próxima lectura. Pulsa «Actualizar ahora».");
+    const campo = ordenTags, buenos = l.filter(g => g.n >= MIN).sort((a, b) => b[campo] - a[campo] || b.n - a.n), pocos = l.filter(g => g.n < MIN).sort((a, b) => b.media - a.media), max = Math.max(1, ...buenos.map(g => g[campo]));
+    const color = claves.length > 1 ? "#F4B90A" : COLOR[claves[0]];
+    const fila = g => { const b = el("i"), r = media ? g.media / media : 1; b.style.cssText = `background:${color};width:${g[campo] / max * 100}%`; if (!g[campo]) b.style.display = "none";
+      const frente = r >= 1.15 ? `${n(r)} veces tu media` : r <= .85 ? `${pct(1 - r)} menos que tu media` : "como tu media";
+      return el("li", {}, el("div", {className:"t"}, el("span", {textContent:"#" + g.t}), el("b", {textContent:n(Math.round(g[campo]))})), el("div", {className:"b"}, b),
+        el("small", {textContent:[cosas(g.n, "vídeo", "vídeos"), campo === "media" ? frente : `${n(Math.round(g.media))} por vídeo`, g.gusta ? cosas(g.gusta, "me gusta", "me gusta") : null].filter(Boolean).join(", ")})); };
+    const chip = (k, t) => { const b = el("button", {type:"button", textContent:t, onclick() { ordenTags = k; pintar(); }}); b.setAttribute("aria-pressed", campo === k); return b; };
+    return bloque("Qué hashtags funcionan", `${campo === "media" ? "Vistas por vídeo" : "Vistas en total"} con cada hashtag${claves.length > 1 ? ", sumando las redes" : ""}. Tu media es de ${n(Math.round(media))} por vídeo.`,
+      el("div", {className:"st-tabs", role:"group", ariaLabel:"Ordenar los hashtags"}, chip("media", "Por vídeo"), chip("vistas", "En total")),
+      buenos.length ? el("ul", {className:"st-bar"}, ...buenos.slice(0, 8).map(fila)) : el("p", {className:"sub", textContent:`Ningún hashtag sale todavía en ${MIN} vídeos.`}),
+      buenos.length > 8 ? el("details", {}, el("summary", {textContent:`Ver los otros ${buenos.length - 8}`}), el("ul", {className:"st-bar"}, ...buenos.slice(8).map(fila))) : null,
+      pocos.length ? el("details", {}, el("summary", {textContent:`Usados en menos de ${MIN} vídeos (${pocos.length})`}), el("p", {className:"sub", textContent:"Son muy pocos vídeos para sacar conclusiones."}), el("table", {className:"st-tabla"}, el("tr", {}, ...["Hashtag", "Vídeos", "Por vídeo"].map(t => el("th", {textContent:t}))), ...pocos.map(g => el("tr", {}, ...["#" + g.t, n(g.n), n(Math.round(g.media))].map(t => el("td", {textContent:t})))))) : null,
+      el("p", {className:"sub", style:"margin:10px 0 0", textContent:"Es una pista: también cuentan el tema del vídeo y los días que lleva publicado."}));
+  }
+
   // ---------- Todas las redes ----------
   function todas() {
     const claves = Object.keys(REDES).filter(k => datos.redes[k]), grupos = new Map();
@@ -110,7 +139,7 @@ const Stats = (() => {
     const max = lista[0]?.total || 1, orden = [...claves].sort((a, b) => datos.redes[b].vistas - datos.redes[a].vistas), mv = datos.redes[orden[0]].vistas || 1;
     return [hero(claves),
       cifras([[suma(claves, k => datos.redes[k].me_gusta), "me gusta"], [suma(claves, k => datos.redes[k].seguidores), "seguidores"], [grupos.size, "vídeos distintos"]]),
-      graficaAcumulados(claves),
+      graficaAcumulados(claves), bloqueTags(claves),
       el("div", {className:"st-dos"},
         bloque("Dónde te ven más", null, el("ul", {className:"st-bar"}, ...orden.map(k => { const r = datos.redes[k], b = el("i"); b.style.cssText = `background:${COLOR[k]};width:${r.vistas / mv * 100}%`;
           return el("li", {}, el("div", {className:"t"}, el("span", {}, punto(k), REDES[k]), el("b", {textContent:n(r.vistas)})), el("div", {className:"b"}, b), el("small", {textContent:`${n(r.videos ? r.vistas / r.videos : 0)} vistas por vídeo, ${cosas(r.seguidores, "seguidor", "seguidores")}`})); }))),
@@ -160,7 +189,7 @@ const Stats = (() => {
       return el("li", {}, el("div", {className:"t"}, enlace(v), el("b", {textContent:n(v.vistas)})), el("div", {className:"b"}, b),
         el("small", {textContent:[dia(v.cuando), v.publico ? null : "solo tú", v.me_gusta ? cosas(v.me_gusta, "me gusta", "me gusta") : null, v.comentarios ? cosas(v.comentarios, "comentario", "comentarios") : null, v.segundos_medios ? `${n(v.segundos_medios)} s de media` : null].filter(Boolean).join(", ")})); };
     const lista = bloque("Todos tus vídeos", "Del más visto al menos.", el("ul", {className:"st-bar"}, ...vs.slice(0, 5).map(fila)), vs.length > 5 ? el("details", {}, el("summary", {textContent:`Ver los otros ${vs.length - 5}`}), el("ul", {className:"st-bar"}, ...vs.slice(5).map(fila))) : null);
-    return [...out, el("div", {className:"st-dos"}, el("div", {}, ...der, ...izq), lista)];
+    return [...out, el("div", {className:"st-dos"}, el("div", {}, ...der, ...izq), el("div", {}, bloqueTags([k]), lista))];
   }
 
   // ---------- Dinero: cuánto falta para que cada red pague ----------
