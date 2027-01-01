@@ -253,7 +253,7 @@ const Stats = (() => {
     }
     const b = el("button", {type:"button", textContent:pidiendo ? "Actualizando…" : "Actualizar ahora", disabled:pidiendo, style:"width:100%"}), est = el("p", {className:"est"}, datos ? aviso : ""); est.setAttribute("aria-live", "polite"); b.onclick = actualizar;
     if (datos) partes.push(el("p", {className:"sub", textContent:`Leído el ${hora(datos.leido)}. TikTok e Instagram van con hasta hora y media de retraso, e Instagram puede contar como 0 lo que no llega a 5.`}));
-    partes.push(b, est); caja.replaceChildren(...partes.filter(Boolean));
+    partes.push(b, est); caja.replaceChildren(...partes.filter(Boolean)); if (datos && vista !== "dinero") window.Animar?.numeros(caja, ordenTags + red);
   }
 
   async function leer() { datos = JSON.parse(await (await gh("/contents/metricas.json?ref=datos-metricas&t=" + Date.now(), {tipo:"blob"})).text()); }
