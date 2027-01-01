@@ -108,7 +108,7 @@ function entrar(q, t, caja, tapas, col) {
   if (tapas._d !== d) tapas.innerHTML = tapas._d = d;
 }
 let previaAbierta = null;
-async function verPrevia(it) {
+async function verPrevia(it, desde = 0) {
   if (previaAbierta) return;
   callar(); it.medio.pause?.();
   const v = it.val, P = {position:"absolute", inset:"0", width:"100%", height:"100%"}, pon = (e, s) => { Object.assign(e.style, s); return e; }, svg = () => { const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 1080 1920"); return pon(s, {...P, pointerEvents:"none"}); };
@@ -151,11 +151,13 @@ async function verPrevia(it) {
     if (hojas.has(i)) return hojas.get(i);
     const x = cl[i], w = pon(el("div"), {...P, overflow:"hidden", visibility:"hidden", zIndex:1}), h = {w, x, m:null, mal:false, fuera() { if (h.m) { h.m.pause(); h.m.removeAttribute("src"); h.m.load(); } w.remove(); }}; w.style.maskRepeat = "repeat";
     if (x.c.foto) w.append(h.zoom = pon(el("div", {}, pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"cover", filter:"blur(12px)", transform:"scale(1.1)"}), pon(el("img", {src:x.c.url, alt:""}), {...P, objectFit:"contain"})), P));
-    else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { if (x.a) m.currentTime = x.a; }; m.onerror = () => { h.mal = true; leeTrozo(x.c.file, 0, 1).then(ok => { h.roto = !ok; }); }; w.append(m); }
+    else { const m = h.m = pon(el("video", {src:x.c.url, playsInline:true, preload:"auto", muted:v.sonido === "musica"}), {...P, objectFit:"cover"}); m.disableRemotePlayback = true; m.defaultPlaybackRate = m.playbackRate = vel; m.onloadedmetadata = () => { const q = x.a + Math.max(0, t - x.ini) * vel; if (q) m.currentTime = q; }; m.onerror = () => { h.mal = true; leeTrozo(x.c.file, 0, 1).then(ok => { h.roto = !ok; }); }; w.append(m); }
     for (const e of h.zoom ? h.zoom.children : w.children) e.style.filter = [e.style.filter, FILTRO[v.filtro] === "none" ? "" : FILTRO[v.filtro]].filter(Boolean).join(" ");
     caja.append(w); hojas.set(i, h); return h; };
   const vivas = v.foto_viva ? cl.filter(x => x.c.foto && !x.c.fondo) : [];
-  let t = 0, antes = 0, en = true, fin = false, atasco = 0;
+  let t = Math.min(desde, Math.max(0, dur - .5)), antes = 0, en = true, fin = false, atasco = 0;
+  for (let q = empieza; dicho < leido.length && (q += segundosLeer(leido[dicho]) / ritmo) <= t;) dicho++;
+  const datos = losDatos(v.datos), cuando = tiemposDatos(datos.length, dur), fichas = svg(); esc.insertBefore(fichas, letras); let pintada = "";
   const callo = () => { if (hablo) hablo.onend = hablo.onerror = null; hablo = null; hablando = suena = false; habla?.cancel(); };
   function decir() {
     if (dicho >= leido.length || !voz || hablando) return;
@@ -192,7 +194,9 @@ async function verPrevia(it) {
     [[.2, -1080], [.35, 1080], [.7, 1080]].forEach(([a, x], k) => rects[k] && desde(rects[k], a, x));
     textos.forEach((n, k) => { const det = rects.length > 2 && k === textos.length - 1, a = det ? 1 : .45, z = det ? 1 : 1 + .4 * (1 - lim((t - a) / .55)); n.style.transformOrigin = `540px ${det ? 1480 : it.yc || 1480}px`; n.style.transform = `scale(${z})`; n.setAttribute("opacity", Math.min(cub, lim((t - a) / .3))); });
     dib.style.transform = `scale(${lim(t / .2) + .15 * Math.sin(lim(t / .35) * Math.PI)})`; dib.setAttribute("opacity", lim((3 - t) / .2));
-    const frase = subs?.l.find(x => t >= x.a && t < x.b)?.f || ""; if (letras.textContent !== frase) letras.textContent = frase;
+    const frase = subs?.l.find(x => t >= x.a && t < x.b)?.f || ""; if (letras.textContent !== frase) { letras.replaceChildren(...frase.split(/(\s+)/).map(x => el("span", {textContent:x}))); }
+    if (frase && v.palabra) { const l = subs.l.find(x => t >= x.a && t < x.b), ps = [...letras.children].filter(x => x.textContent.trim()), tot = ps.reduce((a, x) => a + x.textContent.length + 2, 0); let va = (t - l.a) / (l.b - l.a) * tot, y = 0; while (y < ps.length - 1 && (va -= ps[y].textContent.length + 2) >= 0) y++; ps.forEach((x, j) => { x.style.color = j === y ? "#F2B705" : ""; }); }
+    const dq = cuando.findIndex(([a, b]) => t >= a && t < b), ficha = dq < 0 ? "" : fichaDato(datos[dq], t - cuando[dq][0], cuando[dq][1] - cuando[dq][0], ESTILO[v.estilo]); if (pintada !== ficha) fichas.innerHTML = pintada = ficha;
     // guía y sonido
     if (en && !fin && va && leido.length && t >= empieza) decir();
     if (muneco) { muneco.style.visibility = t >= entra ? "visible" : "hidden"; muneco.style.transform = `translateY(${220 * Math.max(0, 1 - (t - entra) / .45) ** 3}%) rotate(${Math.sin(t * 2) * .6}deg)`;
@@ -396,7 +400,7 @@ function sobraTexto(it) {
   if (v.subs === "con" && v.texto?.trim()) { const s = tiemposSubs(v.texto, dur); di("los subtítulos", v.texto, s.lee, s.hueco, s.hueco / .75, "Si no, pasarán muy deprisa."); }
   return out;
 }
-function pintarSobra(it) { const m = sobraTexto(it).join(" "); if (it.sobra.textContent !== m) it.sobra.textContent = m; it.sobra.hidden = !m; }
+function pintarSobra(it) { const m = sobraTexto(it).join(" "); if (it.sobra.textContent !== m) it.sobra.textContent = m; it.sobra.hidden = !m; it.verDatos?.(); }
 /** Opcional en cada vídeo y apagado si no se elige. */
 function bloqueGuia(it) {
   const v = it.val, res = el("summary"), nota = el("p", {className:"arch", style:"white-space:normal;margin:8px 0 0"}); nota.setAttribute("role", "status");
@@ -510,10 +514,10 @@ todosFuera.dlg.append(todosFuera.tit, el("p", {textContent:"Se borran de esta li
 document.body.append(todosFuera.dlg); $("cuantos").after(todosFuera.boton);
 todosFuera.boton.onclick = () => { todosFuera.tit.textContent = `¿Quitar los ${porModo[modo].length} vídeos?`; todosFuera.dlg.showModal(); };
 // ---------- Mejoras de imagen y sonido (mejoras.py) y estilo guardado ----------
-const MEJORAS = [["foto_viva", "Fotos con movimiento", "Se acercan y se alejan despacio."], ["estabilizar", "Quitar el temblor", "Recorta un poco los bordes y tarda más en crearse."], ["viento", "Quitar el viento", "Limpia el ruido del sonido grabado."], ["ritmo", "Cortes al ritmo de la música", "Acorta un poco los clips para que el cambio caiga en el golpe."]];
+const MEJORAS = [["foto_viva", "Fotos con movimiento", "Se acercan y se alejan despacio."], ["estabilizar", "Quitar el temblor", "Recorta un poco los bordes y tarda más en crearse."], ["viento", "Quitar el viento", "Limpia el ruido del sonido grabado."], ["ritmo", "Cortes al ritmo de la música", "Acorta un poco los clips para que el cambio caiga en el golpe."], ["palabra", "Subtítulos palabra a palabra", "La palabra que toca se pone en amarillo."]];
 function valeMejora(it, k) {
   const video = it.clips.some(c => !c.foto && !esMapa(c));
-  return k === "foto_viva" ? it.clips.some(c => c.foto) : k === "ritmo" ? it.clips.length > 1 && it.val.sonido !== "original" : k === "viento" ? video && it.val.sonido !== "musica" : video;
+  return k === "palabra" ? it.val.subs !== "sin" : k === "foto_viva" ? it.clips.some(c => c.foto) : k === "ritmo" ? it.clips.length > 1 && it.val.sonido !== "original" : k === "viento" ? video && it.val.sonido !== "musica" : video;
 }
 const DE_ESTILO = ["filtro", "estilo", "separador", "entrada", "segundos", ...MEJORAS.map(m => m[0])];
 function estiloGuardado() { try { const e = JSON.parse(localStorage.getItem("lotes_estilo")); return e && typeof e === "object" ? Object.fromEntries(DE_ESTILO.filter(k => k in e).map(k => [k, e[k]])) : null; } catch { return null; } }
@@ -530,8 +534,60 @@ function bloqueMejoras(it) {
     const hay = filas.filter(x => valeMejora(it, x.k)); for (const x of filas) { x.f.hidden = !hay.includes(x); x.f.setAttribute("aria-checked", !!it.val[x.k]); x.b.textContent = it.val[x.k] ? "Sí" : "No"; }
     res.textContent = "Mejoras: " + (hay.filter(x => it.val[x.k]).map(x => x.t.toLowerCase()).join(", ") || "ninguna activada"); olvida.hidden = !estiloGuardado();
   }
-  it.verMejoras = pintar; return el("details", {}, res, ...filas.map(x => x.f), sub, guarda, olvida, dicho);
+  it.filaPalabra = filas.at(-1).f; it.filaPalabra.classList.add("ancho"); it.verMejoras = pintar; return el("details", {}, res, ...filas.filter(x => x.k !== "palabra").map(x => x.f), sub, guarda, olvida, dicho);
 }
+// ---------- Datos en pantalla (textos_vivos.py usa los mismos tiempos) ----------
+const losDatos = t => (t || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => { const i = l.includes("=") ? l.indexOf("=") : l.indexOf(":"), a = i < 0 ? "" : l.slice(0, i).trim(), b = i < 0 ? l : l.slice(i + 1).trim(); return b ? [a.slice(0, 28), b.slice(0, 16)] : ["", a.slice(0, 16)]; }).filter(x => x[1]);
+function tiemposDatos(k, dur) { const h = dur - 4.3, n = h > 0 ? Math.min(k, 4, Math.floor(h / 1.5 + 1e-6)) : 0, cada = n ? Math.min(3.2, h / n) : 0; return Array.from({length:n}, (_, i) => [4 + i * cada, 4 + (i + 1) * cada]); }
+/** El número sube desde cero con su mismo formato. Con varios números (o ninguno) se queda fijo. */
+function contarDato(v, f) {
+  const ms = v.match(/\d+(?:[.,]\d+)*/g) || []; if (ms.length !== 1 || f >= 1) return v;
+  const m = ms[0]; if (/^\d{1,3}([.,]\d{3})+$/.test(m)) return v.replace(m, String(Math.floor(m.replace(/[.,]/g, "") * f)).replace(/\B(?=(\d{3})+$)/g, /[.,]/.exec(m)[0]));
+  return /[.,].*[.,]/.test(m) ? v : v.replace(m, (m.replace(",", ".") * f).toFixed((m.split(/[.,]/)[1] || "").length).replace(".", m.includes(",") ? "," : "."));
+}
+const seguro = t => t.replace(/[&<>]/g, x => ({"&":"&amp;", "<":"&lt;", ">":"&gt;"})[x]);
+function fichaDato([eti, val], t, d, [c1, c2]) {      // t: segundos desde que entra
+  const z = t < .22 ? 1.06 * t / .22 : t < .34 ? 1.06 - .06 * (t - .22) / .12 : 1, f = 1 - (1 - lim((t - .3) / .8)) ** 3, y = eti ? 638 : 596;
+  return `<g opacity="${lim((d - t) / .22)}"><rect x="140" y="470" width="800" height="290" rx="44" fill="${c1}" fill-opacity=".92" style="transform-origin:540px 615px;transform:scale(${z})"/><rect x="220" y="718" width="${640 * lim((t - .3) / .8) ** .6}" height="10" fill="${c2}"/>`
+    + `<g font-family="Arial,sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="central"><text x="540" y="536" fill="#fff" font-size="${Math.min(62, 700 / (.56 * (eti.length || 1))) * .85}" opacity="${lim((t - .2) / .2)}">${seguro(eti)}</text><text x="540" y="${y}" fill="${c2}" font-size="${Math.min(140, 700 / (.6 * val.length)) * .85}" opacity="${t < .3 ? 0 : 1}">${seguro(contarDato(val, f))}</text></g></g>`;
+}
+function bloqueDatos(it) {
+  const res = el("summary"), nota = el("p", {className:"arch", style:"white-space:normal;margin:6px 0 0"}); nota.setAttribute("role", "status");
+  const txt = el("textarea", {id:"datos" + it.id, rows:3, maxLength:200, placeholder:"Pho = 2 €\nCafé = 1,50 €", value:it.val.datos || "", oninput() { it.val.datos = this.value; ver(); }});
+  function ver() {
+    const l = losDatos(it.val.datos), dur = segundosVideo(it), n = dur ? tiemposDatos(l.length, dur).length : Math.min(4, l.length);
+    res.textContent = "Datos en pantalla: " + (l.length || "ninguno"); it.verLinea?.();
+    nota.textContent = l.length > n ? (n ? `Solo caben ${n} de los ${l.length}.` : "El vídeo es demasiado corto: hacen falta unos 6 segundos.") : "Salen al irse el título, uno detrás de otro, y el número sube desde cero.";
+  }
+  it.verDatos = ver; ver();
+  return el("details", {}, res, el("label", {}, "Uno por línea: nombre = número", txt), nota);
+}
+
+// ---------- Línea de tiempo: qué sale en cada momento ----------
+document.head.append(el("style", {textContent:".linea{margin-top:14px}.linea button{position:relative;display:block;width:100%;min-height:0;padding:0;background:var(--hondo);border-radius:10px;overflow:hidden}.linea .tira{position:relative;display:block;height:20px;border-top:1px solid #ffffff14}.linea .tira.cl{height:44px;border:0}.linea i{position:absolute;top:2px;bottom:2px;border-radius:4px;font:600 12px/16px Inter,sans-serif;padding:0 5px;white-space:nowrap;overflow:hidden;text-align:left;box-sizing:border-box}.linea .cl i{top:0;bottom:0;border-radius:0;line-height:44px;text-align:center;padding:0;font-size:15px;color:#fff}.linea p{font-size:13px;margin:6px 2px 0;opacity:.9}#lista.rapido .mas-op{display:none}"}));
+function lineaTiempo(it) {
+  const tiras = el("button", {type:"button"}), pie = el("p"), caja = el("div", {className:"linea"}, tiras, pie); let dur = 0;
+  tiras.setAttribute("aria-label", "Línea de tiempo. Toca un punto para ver el vídeo desde ahí");
+  tiras.onclick = e => { const r = tiras.getBoundingClientRect(); verPrevia(it, e.detail ? lim((e.clientX - r.left) / r.width) * dur : 0); };
+  it.verLinea = () => {
+    caja.hidden = !segundosVideo(it); if (caja.hidden) return;
+    const v = it.val, g = guionDe(it); dur = g.dur;
+    const tira = (l, clase = "") => el("span", {className:"tira " + clase}, ...l.map(([a, b, t, fondo, color]) => { const x = el("i", {textContent:t}); Object.assign(x.style, {left:a / dur * 100 + "%", width:Math.max(0, Math.min(b, dur) - a) / dur * 100 + "%", background:fondo, color}); return x; })), filas = [];
+    filas.push(tira(g.cl.map((x, i) => [x.ini, i + 1 < g.cl.length ? g.cl[i + 1].ini : dur, g.cl.length > 1 ? i + 1 : "Vídeo", i % 2 ? "#2F7F78" : "#1F5F5A"]), "cl"));
+    const d = tiemposDatos(losDatos(v.datos).length, dur); filas.push(tira([[.2, 3.8, "Título", "#F2B705", "#0F3B3A"], ...d.map(([a, b], i) => [a, b, d.length > 1 ? "Dato " + (i + 1) : "Dato", "#FFD98A", "#0F3B3A"])]));
+    if (v.subs !== "sin") { const l = v.subs === "con" ? tiemposSubs(v.texto, dur).l : [{a:0, b:dur}]; if (l.length) filas.push(tira([[l[0].a, l.at(-1).b, v.subs === "con" ? "Subtítulos" : "Subtítulos de la voz", "#fff", "#0F3B3A"]])); }
+    if (v.guia) filas.push(tira([[HABLA, v.guia === "leer" ? HABLA + segundosLeer(v.guia_texto || "") / lim(segundosLeer(v.guia_texto || "") / Math.max(1, dur - HABLA - .4), 1, 1.09) : dur, "Guía", "#E8734A", "#1A0B05"]]));
+    tiras.replaceChildren(...filas); pie.textContent = `Dura ${Math.round(dur)} s. Toca un punto para verlo desde ahí.`;
+  };
+  return caja;
+}
+
+// ---------- Modo rápido: solo archivos, título y orden ----------
+const rapido = el("button", {type:"button", className:"sino", onclick() { ponRapido(rapido.getAttribute("aria-checked") !== "true"); }}, el("span", {}, "Modo rápido", el("small", {textContent:"Solo título y orden. Lo demás va con tu estilo guardado."})), el("b"));
+rapido.setAttribute("role", "switch"); rapido.style.margin = "0 0 14px";
+function ponRapido(si, guarda = true) { rapido.setAttribute("aria-checked", si); rapido.lastChild.textContent = si ? "Sí" : "No"; $("lista").classList.toggle("rapido", si); if (guarda) try { localStorage.setItem("lotes_rapido", si ? "1" : ""); } catch { /* da igual */ } }
+$("lista").before(rapido); { let si = false; try { si = localStorage.getItem("lotes_rapido") === "1"; } catch { /* da igual */ } ponRapido(si, false); }
+const masOp = n => { n.classList.add("mas-op"); return n; };
 function repintar(it) { const {val, tocado} = it, viejo = it.nodo; const nuevo = tarjeta(it, val, tocado); viejo.replaceWith(nuevo); contar(); }
 function tarjeta(it, val, tocado) {
   it.val = val || {filtro:"vivido", estilo:"verde", segundos:"5", subs:"sin", separador:"fundido", entrada:"ninguno", texto:""}; it.val.entrada ||= "ninguno"; it.tocado = {}; it.sel = {}; it.caja = {};
@@ -550,11 +606,11 @@ function tarjeta(it, val, tocado) {
       el("button", {type:"button", textContent:"▶ Ver cómo queda", style:"background:var(--hondo);min-height:56px;outline:2px solid var(--sol);outline-offset:-2px", onclick:() => verPrevia(it)}),
       el("button", {type:"button", textContent:"✕ Quitar", ariaLabel:"Quitar el vídeo " + c0.nombre, style:"background:var(--hondo);min-height:44px;padding:4px 12px;font-size:14px", onclick:() => quitar(it)}))), it.sobra,
     el("div", {className:"campos", style:"margin-top:14px"}, lista(it, "titulo", "Título", [], {libre:true, max:40}), it.aviso, lista(it, "detalle", "Detalle", [], {libre:true, max:34})),
-    ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), efecto(it, "separador", "Paso de uno a otro"))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos"), ...botonesMapa(it)]),
-    ...(varios ? [] : [filaFondo(it, c0)]), efecto(it, "entrada", "Efecto al empezar"), it.hash.caja, bloqueRedes(it), bloqueGuia(it), bloqueMejoras(it), el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
+    ...(varios ? [el("details", {open:true}, el("summary", {textContent:`Orden: ${it.clips.length} de ${MAX_CLIPS}`}), ...filasClips(it), masOp(efecto(it, "separador", "Paso de uno a otro")))] : [sumar(it, "boton otra solouno", "+ Añadir más vídeos o fotos"), ...botonesMapa(it)]),
+    ...(varios ? [] : [masOp(filaFondo(it, c0))]), masOp(efecto(it, "entrada", "Efecto al empezar")), lineaTiempo(it), ...[it.hash.caja, bloqueRedes(it), bloqueGuia(it), bloqueDatos(it), bloqueMejoras(it)].map(masOp), masOp(el("details", {}, abrir, el("div", {className:"mas"}, lista(it, "dibujo", "Dibujo", [], {clase:"ancho"}), lista(it, "sonido", "Sonido", FIJAS.sonido, {clase:"ancho"}), it.mus,
       ...(foto ? [lista(it, "segundos", varios ? "Cada foto dura" : "Cuánto dura", FIJAS.segundos)] : []), ...(varios || c0.foto ? [] : [el("label", {}, "Qué parte", ...parte(c0))]),
       lista(it, "duracion", "Duración final", FIJAS.duracion, {clase:"ancho"}),
-      lista(it, "filtro", "Filtro", FIJAS.filtro), lista(it, "estilo", "Color del título", FIJAS.estilo), ls)),
+      lista(it, "filtro", "Filtro", FIJAS.filtro), lista(it, "estilo", "Color del título", FIJAS.estilo), ls, it.filaPalabra))),
     it.malo = el("p", {className:"malo", hidden:true, style:"margin:10px 0 0"}), it.subir = el("button", {type:"button", className:"sol", hidden:true, textContent:"Subir solo este vídeo", style:"width:100%;min-height:52px;margin-top:10px", onclick(){ if (!subiendo) crear(it); }}));
   it.malo.setAttribute("role", "alert"); for (const ev of ["input", "change"]) a.addEventListener(ev, () => { it.malo.hidden = true; }); a.addEventListener("change", () => { it.verGuia(); it.verMejoras(); });
   it.nodo = a;
@@ -946,7 +1002,7 @@ function fila(it, i, nombres) {     // las claves son las de lote.py (COLUMNAS)
   const v = it.val, rec = it.clips.map(recorte);
   return {id:i + 1, archivos:it.clips.map(c => nombres.get(c)).join(";"), titulo:v.titulo.trim(), detalle:v.detalle.trim(), elementos:v.dibujo,
     sonido:{musica:"Solo música", mezcla:"Original + música", original:"Original"}[v.sonido], musica:v.sonido === "original" ? "" : v.musica, vol:v.sonido === "mezcla" ? 20 : 60,
-    calidad:"HD", ...Object.fromEntries(MEJORAS.filter(([k]) => v[k] && valeMejora(it, k)).map(([k]) => [k, "Sí"])), recorte:rec.some(Boolean) ? rec.join(";") : "", foto_seg:v.segundos, duracion:v.duracion || "", subs:{sin:"Sin", auto:"Auto", con:"Con"}[v.subs], subs_texto:v.subs === "con" ? v.texto.trim() : "",
+    calidad:"HD", ...Object.fromEntries(MEJORAS.filter(([k]) => v[k] && valeMejora(it, k)).map(([k]) => [k, "Sí"])), ...(losDatos(v.datos).length ? {datos:v.datos.trim()} : {}), recorte:rec.some(Boolean) ? rec.join(";") : "", foto_seg:v.segundos, duracion:v.duracion || "", subs:{sin:"Sin", auto:"Auto", con:"Con"}[v.subs], subs_texto:v.subs === "con" ? v.texto.trim() : "",
     idioma:$("idioma").value, filtro:v.filtro === "bn" ? "blanco y negro" : v.filtro, estilo:v.estilo, fondo:it.clips.some(c => c.fondo) ? it.clips.map(c => !c.fondo ? "" : c.fondo.modo === "persona" || c.fondo.color ? textoFondo(c.fondo, nombres.get(c.fondo.clip)) : "").join(";") : "", separador:v.separador, entrada:v.entrada, hashtags:it.hash.valor().join(" "), ...Object.fromEntries(TEXTOS.map(([c]) => [c, v[c]?.trim()]).filter(([, x]) => x)), ...(v.guia ? {guia:v.guia, guia_texto:v.guia === "leer" ? v.guia_texto.trim() : "", guia_lado:v.guia_lado || "izquierda", guia_tam:v.guia_tam || "normal", ...(v.guia === "leer" ? {guia_sonido:v.guia_sonido || "equilibrado"} : {}), guia_quien:v.guia_quien || guiaDe(it)} : {})};
 }
 /** Primer campo que falta o está mal, o null. */
@@ -967,7 +1023,7 @@ $("v2").append(noSubir); noSubir.onclick = () => { if (subiendo) cortar?.abort()
 addEventListener("beforeunload", e => { if (subiendo || publicando) e.preventDefault(); });
 /** Sube y monta todos los de la lista, o solo «solo». */
 async function crear(solo) {
-  const its = solo ? [solo] : [...porModo[modo]], av = solo && !$("v1").hidden ? solo.malo : $("falta"), clips = its.flatMap(it => it.clips).flatMap(conFondo), total = clips.length, m = falta(its); let cerrojo;
+  const its = solo ? [solo] : [...porModo[modo]], av = solo && !$("v1").hidden ? solo.malo : $("falta"), clips = its.flatMap(it => it.clips).flatMap(conFondo), total = clips.length, m = falta(its); if (m?.[0]?.closest?.(".mas-op")) ponRapido(false); let cerrojo;
   av.hidden = !m;
   if (m) { av.textContent = m[1]; m[0].closest("details")?.setAttribute("open", ""); m[0].hidden = false; m[0].scrollIntoView({block:"center"}); m[0].focus(); return; }
   if (!navigator.onLine) {      // en el avión: a la cola, y se sube al volver la conexión
