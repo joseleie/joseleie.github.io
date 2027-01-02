@@ -136,7 +136,7 @@ async function verPrevia(it, desde = 0) {
   if (hayGuia) { const alto = altoGuia(v) / 19.2;
     boca = pon(el("i"), {position:"absolute", left:"37.5%", top:`${315 / 6.42}%`, width:"25%", height:`${70 / 6.42}%`, background:"url(guia/bocas.png) 0 0/100% 500%"});
     muneco = pon(el("div", {}, pon(el("img", {src:`guia/${v.guia_quien || guiaDe(it)}-grande.webp`, alt:""}), {width:"100%", height:"100%", display:"block"}), boca), {position:"absolute", height:alto + "%", aspectRatio:"400/642", top:1720 / 19.2 - alto + "%", [v.guia_lado === "derecha" ? "right" : "left"]:(v.guia_lado === "derecha" ? 150 : 40) / 10.8 + "%", visibility:"hidden"}); esc.insertBefore(muneco, estado); }
-  const avisos = ["Muestra rápida: el vídeo final sale con más calidad."];
+  const avisos = ["Muestra rápida: el vídeo final sale con más calidad y acaba con 2 segundos que piden seguirte."];
   if (leido.length) avisos.push(voz && habla ? "La voz es la de tu móvil; la del vídeo final es otra." : "Tu móvil no tiene voz de Portugal: aquí el guía no suena, pero en el vídeo final sí habla.");
   if (v.guia && !hayGuia) avisos.push("El guía no sale: el vídeo es demasiado corto o solo lleva música.");
   avisos.push(...sobraTexto(it));
@@ -374,12 +374,14 @@ function guiaDe(it) {
   return (it.val.lugar ? GUIAS[0] : de(it.val.detalle) || de(it.val.titulo) || de(it.clips.map(c => c.nombre).join(" ")) || GUIAS.find(g => g[1] === v) || GUIAS.at(-1))[0];
 }
 /** Lo que duraría el vídeo montado, o 0 si aún no se sabe. */
+/** Segundos del cierre «Síguenos» que se añade al final de todos los vídeos. Igual que cierre.py. */
+const CIERRE = 2;
 function segundosVideo(it) {
   let t = 0;
   for (const c of it.clips) { const [a, b] = tramo(c) || [0, 0], l = c.largo || 0; const d = c.foto ? Number(it.val.segundos) || 5 : b ? (l ? Math.min(b, l) : b) - a : l - a; if (d <= 0) return 0; t += d; }
   if (it.val.separador !== "corte") t -= .5 * (it.clips.length - 1);
   const tope = Number((/\d+/.exec(it.val.duracion || "") || [])[0]) || 180;
-  return Math.min(t, tope);
+  return Math.min(t, Math.max(3, tope - CIERRE));
 }
 /** Segundos que tarda en leerlo. Medido con las voces de verdad, en los textos de los 34 lugares. */
 function segundosLeer(t) { t = t.trim(); return t ? .0463 * t.length + .48 * t.split(/[.!?…]+(?:\s|$)/).filter(x => x.trim()).length : 0; }
@@ -1225,11 +1227,47 @@ function vistaPrevia(v, previas, est) {
       const x = el("video", {src:u, controls:true, playsInline:true, loop:true}); pv.replaceChildren(x); x.play().catch(() => {}); } catch (e) { b.disabled = false; est.textContent = e.message; } }; }
   return pv;
 }
+// ---------- Guardar o compartir un vídeo sin publicarlo ----------
+// Los archivos de un release no se pueden leer desde una página, así que el montaje deja también el vídeo en piezas (lote_github.py, «completos»).
+const DESCARGA = "/actions/workflows/preparar-descarga.yml/dispatches", bajando = new Map(); let bajado = null;      // bajado: solo el último, que pesan
+async function traerHD(v, r, decir) {
+  const nombre = v.nombre + ".mp4"; let pedido = 0;
+  for (;;) {
+    const c = comentario((await gh(fresco("/releases/" + r.id))).body || "", "completos")?.[nombre];
+    if (c) try {
+      const trozos = [];
+      for (const [i, sha] of c.partes.entries()) { decir(`Descargando: ${Math.round(100 * i / c.partes.length)} %`); trozos.push(await gh("/git/blobs/" + sha, {tipo:"blob"})); }
+      const b = new Blob(trozos, {type:"video/mp4"}); if (b.size !== c.bytes) throw Error("El vídeo no llegó completo. Vuelve a intentarlo");
+      return new File([b], nombre.replace(/^LISTO-\d+-/, ""), {type:"video/mp4"});
+    } catch (e) { if (e.status !== 404) throw e; }      // GitHub ya borró las piezas: se piden otra vez
+    if (!pedido) { pedido = Date.now(); await gh(DESCARGA, {intentos:1, cuerpo:JSON.stringify({ref:"main", inputs:{lote:r.tag_name, nombre}})}); }
+    if (Date.now() - pedido > 6 * 60000) throw Error("GitHub está tardando demasiado. Vuelve a intentarlo en un rato");
+    decir("Preparando el vídeo. Suele tardar menos de un minuto…"); await espera(6000);
+  }
+}
+function guardarMovil(v, r) {
+  const llave = r.tag_name + ":" + v.nombre, caja = el("div", {style:"display:grid;gap:8px"}), dice = el("p", {className:"arch", role:"status", style:"white-space:normal", hidden:true});
+  const decir = t => { dice.textContent = t; dice.hidden = !t; }, bt = (t, f, clase = "") => el("button", {type:"button", textContent:t, className:clase, style:clase ? "min-height:48px" : "min-height:48px;background:var(--hondo)", onclick:f});
+  const empezar = bt("Guardar o compartir", () => {
+    if (!bajando.has(llave)) { const t = {oyen:new Set()}; t.p = traerHD(v, r, x => t.oyen.forEach(f => f(x))).then(f => { bajado = {llave, f}; }).finally(() => bajando.delete(llave)); bajando.set(llave, t); }
+    seguirla();
+  });
+  function seguirla() { const t = bajando.get(llave); t.oyen.add(decir); empezar.disabled = true; decir("Buscando el vídeo…");
+    t.p.then(() => { if (bajado?.llave === llave) lista(bajado.f); }, e => { empezar.disabled = false; decir(e instanceof SinPermiso ? "Hace falta renovar el permiso de GitHub." : e.message + "."); }); }
+  function lista(f) {
+    const guardar_ = bt("Guardar en el móvil", () => { const u = URL.createObjectURL(f), a = el("a", {href:u, download:f.name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); decir("Guardado en las descargas del móvil."); });
+    const comparte = navigator.canShare?.({files:[f]}) ? [bt("Compartir", async () => { try { await navigator.share({files:[f]}); } catch (e) { if (e.name !== "AbortError") decir("El móvil no ha dejado compartirlo desde aquí. Guárdalo y compártelo desde la Galería."); } }, "sol")] : [];
+    decir("Listo. No se publica en ninguna red."); caja.replaceChildren(...comparte, guardar_, dice);
+  }
+  caja.append(empezar, dice);
+  if (bajado?.llave === llave) lista(bajado.f); else if (bajando.has(llave)) seguirla();
+  return caja;
+}
 function videoHecho(v, r, previas, pub, elegidos, d) {
   const est = el("p", {className:"est"}), pv = vistaPrevia(v, previas, est), a = r.assets.find(x => x.name === v.nombre + ".mp4");
   const c = el("div", {className:"campos"}, el("b", {textContent:v.titulo}), el("p", {className:"arch", textContent:v.seg + " segundos"}));
   v.avisos.forEach(t => c.append(el("p", {className:"aviso", textContent:t})));
-  if (a && https(a.browser_download_url)) c.append(el("a", {href:a.browser_download_url, textContent:"Descargar en HD", target:"_blank", rel:"noopener"}));
+  if (a) c.append(guardarMovil(v, r));
   const salio = Object.keys(REDES).filter(k => pub?.[`${v.nombre}:${k}`]?.ok);
   const est3 = estadosDe(r, v, pub), libres = Object.keys(REDES).filter(k => ["", "fallo", "duda"].includes(est3[k]));
   const hash = tagsHecho(v, r, d), dur = duracionHecho(v, r), corto = () => dur.value;
@@ -1268,7 +1306,7 @@ async function pintarLote(r, caja) {
     estado = run ? (activo ? "Montándose. Suele tardar entre 5 y 20 minutos, y puedes cerrar la página." : "El montaje se ha parado antes de acabar.") : activo ? "En cola para montarse." : "El montaje no ha arrancado.";
     if (!activo && run) estado = [estado + " ", el("a", {href:run.html_url, textContent:"Ver qué ha pasado", target:"_blank", rel:"noopener"})];
   }
-  const f = JSON.stringify([body, estado && String(estado), r.assets.length, [...curso].filter(([k]) => k.startsWith(r.tag_name + "|")).map(([k, c]) => [k, c.marcha])]);
+  const f = JSON.stringify([body.replace(/<!-- completos:.*? -->/, ""), estado && String(estado), r.assets.length, [...curso].filter(([k]) => k.startsWith(r.tag_name + "|")).map(([k, c]) => [k, c.marcha])]);
   if (firma[r.id] === f) return activo; firma[r.id] = f;             // sin cambios: no tocar lo que se está eligiendo
   const datos = res ? await leerDatos(body) : {};
   const ok = (res || []).filter(x => !x.error), mal = (res || []).filter(x => x.error);
@@ -1331,7 +1369,7 @@ function filaPendiente(x, d, avisar) {
   const c = el("div", {className:"campos"}, el("b", {textContent:v.titulo}), el("p", {className:"arch", style:"white-space:normal", textContent:`${v.seg} segundos, ${(r.name || r.tag_name)}, ${fecha(r.published_at)}`}),
     ...(x.salio.length ? [el("p", {className:"arch", style:"white-space:normal", textContent:"Ya está en " + x.salio.map(k => REDES[k]).join(" y ")})] : []),
     ...x.redes.filter(k => p[k]).map(k => el("p", {className:"malo"}, el("b", {textContent:REDES[k] + ": "}), motivo(p[k], REDES[k]))),
-    el("div", {className:"redes", role:"group", ariaLabel:"Publicar en"}, ...x.redes.map(k => botones[k])),
+    el("div", {className:"redes", role:"group", ariaLabel:"Publicar en"}, ...x.redes.map(k => botones[k])), guardarMovil(v, r),
     el("details", {}, el("summary", {textContent:"Quién lo ve y duración"}), el("label", {}, "Quién lo ve", quien), ...(dur.options.length > 1 ? [el("label", {}, "Duración al publicar", dur)] : [])), hash.caja, quitar, est);
   Object.assign(x, {pintar, elegido:() => ({r, num:v.num, titulo:v.titulo, tags:hash.valor, corto:() => dur.value, redes:x.redes.filter(k => mias().has(k)), vis:quien.value})});
   pintar();
